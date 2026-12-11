@@ -624,8 +624,16 @@
   <div id="categoryModal" class="fixed inset-0 z-50 modal-hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="modal-backdrop fixed inset-0 bg-zinc-900/40 backdrop-blur-[2px]" onclick="closeCategoryModal()"></div>
     <div class="modal-panel relative w-full max-w-md bg-surface rounded-t-3xl sm:rounded-3xl border border-border shadow-float max-h-[85vh] flex flex-col overflow-hidden">
-      <div class="px-5 py-4 border-b border-border flex items-center justify-between">
-        <h3 class="text-base font-semibold text-ink">Categorie di spesa</h3>
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <h3 class="text-base font-semibold text-ink">Categorie di spesa</h3>
+          <div class="flex items-center bg-subtle rounded-xl px-2 py-1 border border-border/60">
+            <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate mr-1"></i>
+            <select id="catModalYearFilter" onchange="renderCategoriesManageList()" aria-label="Anno categorie" class="bg-transparent text-xs font-semibold text-ink focus:outline-none cursor-pointer">
+              <!-- Popolato via JS -->
+            </select>
+          </div>
+        </div>
         <button onclick="closeCategoryModal()" class="p-1.5 rounded-xl text-slate hover:text-ink hover:bg-subtle">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
@@ -634,8 +642,8 @@
       <div class="p-5 overflow-y-auto space-y-4 flex-1">
         <!-- Form aggiungi categoria -->
         <form onsubmit="handleAddCategory(event)" class="flex gap-2">
-          <input type="text" id="newCatName" required placeholder="Nuova categoria (es. Mutuo, TARI...)" class="flex-1 bg-canvas border border-border rounded-xl px-3.5 py-2 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink" />
-          <select id="newCatTone" aria-label="Colore badge" class="bg-canvas border border-border rounded-xl px-2.5 py-2 text-xs text-ink focus:outline-none">
+          <input type="text" id="newCatName" required placeholder="Nuova categoria (es. Mutuo, TARI...)" class="flex-1 min-w-0 bg-canvas border border-border rounded-xl px-3.5 py-2 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink" />
+          <select id="newCatTone" aria-label="Colore badge" class="bg-canvas border border-border rounded-xl px-2 py-2 text-xs text-ink focus:outline-none shrink-0">
             <option value="neutral">Grigio</option>
             <option value="avio">Avio</option>
             <option value="sage">Salvia</option>
@@ -646,6 +654,11 @@
             Aggiungi
           </button>
         </form>
+
+        <!-- Riepilogo Totale Anno Selezionato nel Modale -->
+        <div id="catModalSummaryBar" class="bg-canvas rounded-2xl px-3.5 py-2.5 border border-border/80 flex items-center justify-between text-xs">
+          <!-- Popolato via JS -->
+        </div>
 
         <!-- Lista categorie -->
         <div id="categoriesManageList" class="space-y-2">
@@ -2198,6 +2211,18 @@
     // GESTIONE CATEGORIE PERSONALIZZATE
     // ============================================================================
     function openCategoryModal() {
+      const currentYear = new Date().getFullYear();
+      const yearsSet = new Set([currentYear - 1, currentYear, currentYear + 1, state.selectedYear]);
+      state.payments.forEach(p => {
+        if (p.dueDate) yearsSet.add(parseInt(p.dueDate.split('-')[0], 10));
+        if (p.paidDate) yearsSet.add(parseInt(p.paidDate.split('-')[0], 10));
+      });
+      const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
+      const catYearSelect = document.getElementById('catModalYearFilter');
+      catYearSelect.innerHTML = sortedYears.map(y =>
+        `<option value="${y}" ${y === state.selectedYear ? 'selected' : ''}>${y}</option>`
+      ).join('');
+
       renderCategoriesManageList();
       document.getElementById('categoryModal').classList.remove('modal-hidden');
       safeCreateIcons();
@@ -2209,23 +2234,56 @@
 
     function renderCategoriesManageList() {
       const container = document.getElementById('categoriesManageList');
+      const summaryBar = document.getElementById('catModalSummaryBar');
+      const yearSelect = document.getElementById('catModalYearFilter');
+      const chosenYear = yearSelect && yearSelect.value ? parseInt(yearSelect.value, 10) : state.selectedYear;
+      const yearStr = String(chosenYear);
+
+      // Filtra i pagamenti dell'anno scelto nel modale
+      const yearPayments = state.payments.filter(p => {
+        const refDate = p.isPaid ? (p.paidDate || p.dueDate) : p.dueDate;
+        return refDate && refDate.startsWith(yearStr);
+      });
+
+      const grandTotal = yearPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      if (summaryBar) {
+        summaryBar.innerHTML = `
+          <span class="text-slate font-medium">Totale complessivo ${chosenYear} (${yearPayments.length} voci)</span>
+          <span class="font-semibold text-ink text-sm">${formatCurrency(grandTotal)}</span>
+        `;
+      }
+
       container.innerHTML = state.categories.map(cat => {
         const toneCls = TONE_CLASSES[cat.tone] || TONE_CLASSES.neutral;
+        const catItems = yearPayments.filter(p => p.categoryId === cat.id);
+        const catTotal = catItems.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const catDue = catItems.filter(p => !p.isPaid).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
         return `
-          <div class="flex items-center justify-between p-2.5 rounded-2xl bg-canvas border border-border">
-            <div class="flex items-center gap-2.5">
-              <span class="w-8 h-8 rounded-xl border flex items-center justify-center ${toneCls}">
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-canvas border border-border">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <span class="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${toneCls}">
                 <i data-lucide="${cat.icon || 'tag'}" class="w-4 h-4"></i>
               </span>
-              <span class="text-sm font-medium text-ink">${escapeHTML(cat.name)}</span>
+              <div class="min-w-0">
+                <span class="text-sm font-medium text-ink block truncate">${escapeHTML(cat.name)}</span>
+                <span class="text-[11px] text-slate block">
+                  ${catItems.length} ${catItems.length === 1 ? 'voce' : 'voci'}${catDue > 0 ? ` • <span class="text-amber font-medium">${formatCurrency(catDue)} da saldare</span>` : ''}
+                </span>
+              </div>
             </div>
-            ${cat.system ? `
-              <span class="text-[11px] text-muted px-2">Predefinita</span>
-            ` : `
-              <button onclick="deleteCustomCategory('${cat.id}')" class="p-1.5 rounded-lg text-slate hover:text-terra hover:bg-terra-soft transition" title="Elimina categoria">
-                <i data-lucide="trash-2" class="w-4 h-4"></i>
-              </button>
-            `}
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="text-right">
+                <span class="text-sm font-semibold ${catTotal > 0 ? 'text-ink' : 'text-muted'}">${formatCurrency(catTotal)}</span>
+              </div>
+              ${cat.system ? `
+                <span class="text-[10px] text-muted px-1.5 py-0.5 rounded-md bg-subtle hidden sm:inline">Base</span>
+              ` : `
+                <button onclick="deleteCustomCategory('${cat.id}')" class="p-1.5 rounded-lg text-slate hover:text-terra hover:bg-terra-soft transition" title="Elimina categoria">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              `}
+            </div>
           </div>
         `;
       }).join('');

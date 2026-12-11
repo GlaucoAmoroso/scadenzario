@@ -1,0 +1,2841 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Scadenzario" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#F6F6F7" />
+  <title>Scadenzario — Gestione Pagamenti & Ricevute</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter & JetBrains Mono per IBAN/Codici -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#F6F6F7',
+            surface: '#FFFFFF',
+            subtle: '#EFEFF1',
+            border: '#E4E4E7',
+            ink: '#18181B',
+            slate: '#71717A',
+            muted: '#A1A1AA',
+            sage: {
+              DEFAULT: '#4D7C5F',
+              soft: '#EEF4F0',
+              border: '#D4E4DA'
+            },
+            amber: {
+              DEFAULT: '#B47B38',
+              soft: '#F9F3EC',
+              border: '#ECDCC8'
+            },
+            terra: {
+              DEFAULT: '#A84A4A',
+              soft: '#F8EFEF',
+              border: '#E8D1D1'
+            },
+            avio: {
+              DEFAULT: '#4A6B82',
+              soft: '#EEF3F6',
+              border: '#D3E0E8'
+            }
+          },
+          borderRadius: {
+            '2xl': '16px',
+            '3xl': '20px',
+          },
+          boxShadow: {
+            'soft': '0 2px 12px -2px rgba(24, 24, 27, 0.04), 0 1px 3px -1px rgba(24, 24, 27, 0.03)',
+            'float': '0 12px 32px -4px rgba(24, 24, 27, 0.12), 0 4px 12px -2px rgba(24, 24, 27, 0.06)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Stili custom per micro-interazioni, scrollbar minimali e toggle switch */
+    body {
+      background-color: #F6F6F7;
+      color: #18181B;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Nascondi scrollbar su filtri orizzontali mantenendo lo scroll */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Toggle Switch Animato */
+    .toggle-track {
+      transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.25s ease;
+    }
+    .toggle-thumb {
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Transizioni modali e drawer */
+    .modal-backdrop {
+      transition: opacity 0.22s ease;
+    }
+    .modal-panel {
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+    }
+    .modal-hidden .modal-backdrop {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .modal-hidden .modal-panel {
+      opacity: 0;
+      transform: translateY(16px) scale(0.98);
+      pointer-events: none;
+    }
+
+    /* Card hover lift */
+    .payment-card {
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    @media (hover: hover) {
+      .payment-card:hover {
+        border-color: #D4D4D8;
+        box-shadow: 0 6px 20px -4px rgba(24, 24, 27, 0.06);
+      }
+    }
+
+    /* Toast notification */
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translate(-50%, 14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter {
+      animation: slideUpFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col pb-24 md:pb-12">
+
+  <!-- HEADER MINIMALISTA -->
+  <header class="sticky top-0 z-30 bg-surface/85 backdrop-blur-md border-b border-border">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-ink text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="layers" class="w-5 h-5 stroke-[1.8]"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-none">Scadenzario</h1>
+          <p class="text-[11px] text-slate hidden sm:block mt-0.5">Pagamenti, tasse e ricevute</p>
+        </div>
+      </div>
+
+      <!-- Controlli Destra: Selettore Anno + Sync GitHub + Backup + Categorie + Nuova Spesa -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5">
+        <!-- Selettore Anno Solare -->
+        <div class="relative flex items-center bg-subtle rounded-xl px-2.5 py-1.5 border border-transparent hover:border-border transition">
+          <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate mr-1.5"></i>
+          <select id="yearFilter" aria-label="Anno di riferimento" class="bg-transparent text-xs sm:text-sm font-medium text-ink focus:outline-none cursor-pointer pr-1">
+            <!-- Popolato via JS -->
+          </select>
+        </div>
+
+        <!-- Bottone Sync GitHub Cifrato -->
+        <button onclick="openGithubModal()" title="Sync & Sicurezza GitHub (AES-256)" class="relative inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-surface border border-border text-slate hover:text-ink hover:bg-subtle transition">
+          <i data-lucide="cloud" class="w-4 h-4"></i>
+          <span class="hidden lg:inline text-xs font-medium">Sync</span>
+          <span id="ghStatusDot" class="w-2 h-2 rounded-full bg-zinc-300"></span>
+        </button>
+
+        <!-- Bottone Gestione Dati / Backup -->
+        <button onclick="openBackupModal()" title="Backup, Esporta/Importa dati" class="p-2 rounded-xl bg-surface border border-border text-slate hover:text-ink hover:bg-subtle transition">
+          <i data-lucide="database" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Bottone Categorie -->
+        <button onclick="openCategoryModal()" title="Gestisci Categorie" class="p-2 rounded-xl bg-surface border border-border text-slate hover:text-ink hover:bg-subtle transition">
+          <i data-lucide="tag" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Bottone Primaria Desktop -->
+        <button onclick="openFormModal()" class="hidden md:inline-flex items-center gap-2 bg-ink hover:bg-zinc-800 text-white text-sm font-medium px-4 py-2 rounded-xl shadow-sm transition active:scale-[0.98]">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Nuovo pagamento</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 space-y-6 flex-1">
+
+    <!-- SEZIONE 1: RIEPILOGO ANNO SOLARE E SCADENZE IMMINENTI -->
+    <section aria-label="Riepilogo Finanziario" class="grid grid-cols-1 md:grid-cols-12 gap-4">
+      
+      <!-- Card 1: Totale Speso Anno Solare (dal 1° Gennaio) -->
+      <div class="md:col-span-4 bg-surface rounded-3xl p-5 border border-border shadow-soft flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-sage bg-sage-soft border border-sage-border px-2.5 py-1 rounded-full">
+              <span class="w-1.5 h-1.5 rounded-full bg-sage"></span>
+              Pagato dal 1° Gen <span id="lblYearPaid">2026</span>
+            </span>
+            <div class="mt-3 text-2xl sm:text-3xl font-semibold tracking-tight text-ink" id="statPaidYear">€ 0,00</div>
+          </div>
+          <div class="w-10 h-10 rounded-2xl bg-subtle flex items-center justify-center text-slate">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-sage"></i>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-border/70 flex items-center justify-between text-xs text-slate">
+          <span id="statPaidCount">0 pagamenti saldati</span>
+          <span class="text-[11px] text-muted">Anno solare</span>
+        </div>
+      </div>
+
+      <!-- Card 2: Totale Ancora da Pagare -->
+      <div class="md:col-span-4 bg-surface rounded-3xl p-5 border border-border shadow-soft flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber bg-amber-soft border border-amber-border px-2.5 py-1 rounded-full">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber"></span>
+              Da saldare (<span id="lblYearDue">2026</span>)
+            </span>
+            <div class="mt-3 text-2xl sm:text-3xl font-semibold tracking-tight text-ink" id="statDueYear">€ 0,00</div>
+          </div>
+          <div class="w-10 h-10 rounded-2xl bg-subtle flex items-center justify-center text-slate">
+            <i data-lucide="clock" class="w-5 h-5 text-amber"></i>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-border/70 flex items-center justify-between text-xs text-slate">
+          <span id="statDueCount">0 scadenze aperte</span>
+          <span id="statOverdueBadge" class="hidden text-terra font-medium">0 scadute</span>
+        </div>
+      </div>
+
+      <!-- Card 3: Prossime Scadenze Imminenti -->
+      <div class="md:col-span-4 bg-surface rounded-3xl p-5 border border-border shadow-soft flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="bell-ring" class="w-4 h-4 text-ink"></i>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate">Prossime scadenze</h2>
+          </div>
+          <span class="text-[11px] text-muted">Entro 30 gg</span>
+        </div>
+        
+        <div id="upcomingList" class="space-y-2 my-auto">
+          <!-- Popolato dinamicamente -->
+        </div>
+      </div>
+    </section>
+
+    <!-- SEZIONE 2: BARRA RICERCA, FILTRI E ORDINAMENTO -->
+    <section class="space-y-3">
+      <div class="flex flex-col sm:flex-row gap-3">
+        <!-- Ricerca -->
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input 
+            type="text" 
+            id="searchInput" 
+            placeholder="Cerca bolletta, ente, causale, IBAN o importo..." 
+            class="w-full bg-surface border border-border rounded-xl pl-10 pr-9 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-ink transition"
+          />
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Filtro Stato + Ordinamento -->
+        <div class="flex items-center gap-2">
+          <!-- Segmented Control Stato -->
+          <div class="bg-subtle p-1 rounded-xl flex items-center text-xs font-medium flex-1 sm:flex-initial">
+            <button onclick="setStatusFilter('all')" data-status="all" class="status-pill flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition bg-surface text-ink shadow-xs">Tutti</button>
+            <button onclick="setStatusFilter('unpaid')" data-status="unpaid" class="status-pill flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition text-slate hover:text-ink">Da pagare</button>
+            <button onclick="setStatusFilter('overdue')" data-status="overdue" class="status-pill flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition text-slate hover:text-ink">Scaduti</button>
+            <button onclick="setStatusFilter('paid')" data-status="paid" class="status-pill flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition text-slate hover:text-ink">Pagati</button>
+          </div>
+
+          <!-- Ordinamento -->
+          <div class="relative">
+            <select id="sortSelect" aria-label="Ordina per" class="bg-surface border border-border rounded-xl px-3 py-2.5 text-xs font-medium text-ink focus:outline-none focus:border-ink cursor-pointer">
+              <option value="dueAsc">Scadenza ↑</option>
+              <option value="dueDesc">Scadenza ↓</option>
+              <option value="amountDesc">Importo ↓</option>
+              <option value="amountAsc">Importo ↑</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filtri Categoria a scorrimento orizzontale -->
+      <div id="categoryFilterBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <!-- Popolato dinamicamente -->
+      </div>
+    </section>
+
+    <!-- SEZIONE 3: LISTA PAGAMENTI -->
+    <section aria-label="Elenco Pagamenti" class="space-y-3">
+      <div class="flex items-center justify-between px-1">
+        <p class="text-xs text-slate" id="resultsCounter">Caricamento...</p>
+        <button id="resetSampleBtn" onclick="loadSampleData()" class="hidden text-xs text-avio hover:underline font-medium">
+          Ripristina dati di esempio
+        </button>
+      </div>
+
+      <!-- Container Lista -->
+      <div id="paymentsList" class="grid grid-cols-1 gap-3">
+        <!-- Popolato dinamicamente -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden bg-surface border border-border rounded-3xl p-10 text-center space-y-3">
+        <div class="w-12 h-12 rounded-2xl bg-subtle mx-auto flex items-center justify-center text-slate">
+          <i data-lucide="inbox" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-base font-medium text-ink">Nessun pagamento trovato</h3>
+        <p class="text-sm text-slate max-w-md mx-auto">Non ci sono scadenze corrispondenti ai filtri selezionati oppure non hai ancora inserito alcun pagamento per quest'anno.</p>
+        <div class="pt-2 flex flex-wrap justify-center gap-2">
+          <button onclick="openFormModal()" class="inline-flex items-center gap-2 bg-ink text-white text-sm font-medium px-4 py-2 rounded-xl hover:bg-zinc-800 transition">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            Aggiungi pagamento
+          </button>
+          <button onclick="resetAllFilters()" class="inline-flex items-center gap-2 bg-subtle text-ink text-sm font-medium px-4 py-2 rounded-xl hover:bg-zinc-200/70 transition">
+            Azzera filtri
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PULSANTE FLOTTANTE MOBILE (FAB) -->
+  <div class="md:hidden fixed bottom-5 right-5 z-30">
+    <button onclick="openFormModal()" aria-label="Nuovo pagamento" class="flex items-center gap-2 bg-ink text-white pl-4 pr-5 py-3.5 rounded-full shadow-float active:scale-95 transition">
+      <i data-lucide="plus" class="w-5 h-5"></i>
+      <span class="text-sm font-medium">Aggiungi</span>
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALE 1: CREA / MODIFICA / DUPLICA PAGAMENTO                         -->
+  <!-- ===================================================================== -->
+  <div id="formModal" class="fixed inset-0 z-50 modal-hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop fixed inset-0 bg-zinc-900/40 backdrop-blur-[2px]" onclick="closeFormModal()"></div>
+    
+    <div class="modal-panel relative w-full max-w-2xl bg-surface rounded-t-3xl sm:rounded-3xl border border-border shadow-float max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- Header Modale -->
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between bg-surface">
+        <div>
+          <span id="formBadgeMode" class="hidden text-[11px] font-medium uppercase tracking-wider text-avio bg-avio-soft px-2 py-0.5 rounded-md mb-1 inline-block">Duplicazione</span>
+          <h2 id="formModalTitle" class="text-lg font-semibold text-ink">Nuovo pagamento</h2>
+        </div>
+        <button onclick="closeFormModal()" class="p-2 rounded-xl text-slate hover:text-ink hover:bg-subtle transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Body Scrollabile -->
+      <form id="paymentForm" onsubmit="handleFormSubmit(event)" class="p-5 overflow-y-auto space-y-5 flex-1">
+        <input type="hidden" id="entryId" />
+
+        <!-- Blocco 1: Dati Principali -->
+        <div class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-slate mb-1.5">Titolo / Descrizione pagamento *</label>
+            <input type="text" id="fTitle" required placeholder="es. Bolletta Luce Enel - Bimestre Nov/Dic, Rata Condominio 3/4..." class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2.5 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink transition" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1.5">Categoria *</label>
+              <select id="fCategory" required class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2.5 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink transition">
+                <!-- Popolato da JS -->
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1.5">Ente / Beneficiario</label>
+              <input type="text" id="fPayee" placeholder="es. Enel Energia, Amm. Rossi, Agenzia Entrate" class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2.5 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink transition" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1.5">Importo (€) *</label>
+              <input type="number" id="fAmount" step="0.01" min="0" required placeholder="0,00" class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2.5 text-sm font-medium text-ink focus:bg-surface focus:outline-none focus:border-ink transition" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1.5">Data Scadenza *</label>
+              <input type="date" id="fDueDate" required class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2.5 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink transition" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-xs font-medium text-slate mb-1.5">Ricorrenza tipica</label>
+              <select id="fRecurrence" class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2.5 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink transition">
+                <option value="none">Singola / Una tantum</option>
+                <option value="1">Mensile (+1 mese)</option>
+                <option value="2">Bimestrale (+2 mesi)</option>
+                <option value="3">Trimestrale (+3 mesi)</option>
+                <option value="6">Semestrale (+6 mesi)</option>
+                <option value="12">Annuale (+1 anno)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Blocco 2: Stato Pagamento e Addebito -->
+        <div class="bg-canvas rounded-2xl p-4 border border-border/80 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-sm font-medium text-ink">Stato pagamento</span>
+              <p class="text-xs text-slate">Segna se hai già saldato questa voce</p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="fIsPaid" onchange="togglePaidDateField()" class="sr-only peer">
+              <div class="w-12 h-7 bg-zinc-300 rounded-full peer peer-checked:bg-sage toggle-track flex items-center px-1">
+                <div class="w-5 h-5 bg-white rounded-full shadow-xs toggle-thumb peer-checked:translate-x-5"></div>
+              </div>
+            </label>
+          </div>
+
+          <div id="paidDateWrapper" class="hidden pt-2 border-t border-border/70 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1">Data effettiva pagamento</label>
+              <input type="date" id="fPaidDate" class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-sm text-ink focus:outline-none focus:border-ink" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1">Metodo usato</label>
+              <select id="fPaymentMethod" class="w-full bg-surface border border-border rounded-xl px-3 py-2 text-sm text-ink focus:outline-none focus:border-ink">
+                <option value="Bonifico Bancario">Bonifico Bancario</option>
+                <option value="Addebito Diretto SDD">Addebito Diretto SDD</option>
+                <option value="PagoPA / CBILL">PagoPA / CBILL</option>
+                <option value="Modello F24">Modello F24</option>
+                <option value="Carta / Wallet">Carta / Wallet</option>
+                <option value="Altro">Altro</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-border/70 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="repeat" class="w-4 h-4 text-slate"></i>
+              <span class="text-xs font-medium text-ink">Addebito diretto automatico (SDD / RID)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="fAutoDebit" class="sr-only peer">
+              <div class="w-10 h-6 bg-zinc-300 rounded-full peer peer-checked:bg-ink toggle-track flex items-center px-0.5">
+                <div class="w-5 h-5 bg-white rounded-full shadow-xs toggle-thumb peer-checked:translate-x-4"></div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Blocco 3: Coordinate Bancarie & Riferimenti Italiani (IBAN, Causale, PagoPA/F24) -->
+        <div class="space-y-3">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate">Coordinate & Riferimenti Pagamento</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1.5">IBAN Beneficiario</label>
+              <input type="text" id="fIban" placeholder="IT00 X000 0000 0000 0000 0000 000" class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2 text-xs font-mono uppercase text-ink focus:bg-surface focus:outline-none focus:border-ink transition" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1.5">Codice PagoPA / CBILL / Tributo F24</label>
+              <input type="text" id="fCode" placeholder="es. IUV, Cod. Avviso, Tributo 1790..." class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2 text-xs font-mono text-ink focus:bg-surface focus:outline-none focus:border-ink transition" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate mb-1.5">Causale / Intestatario</label>
+            <input type="text" id="fCausale" placeholder="es. Rata 3/4 Condominio Via Roma 10 - Interno 4" class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink transition" />
+          </div>
+        </div>
+
+        <!-- Blocco 4: Allegati Doppi (Link Cloud Esterno + Upload PDF/Immagine) -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate">Documenti & Evidenze</h3>
+            <span class="text-[11px] text-muted">Link Cloud o File PDF/Foto</span>
+          </div>
+          
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <!-- Box 1: Bolletta / Avviso / F24 -->
+            <div class="border border-border rounded-2xl p-3.5 bg-canvas/60 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-ink flex items-center gap-1.5">
+                  <i data-lucide="file-text" class="w-4 h-4 text-avio"></i>
+                  Bolletta / Avviso / F24
+                </span>
+                <button type="button" id="removeBillBtn" onclick="clearAttachment('bill')" class="hidden text-[11px] text-terra hover:underline">Rimuovi file</button>
+              </div>
+
+              <!-- Link Cloud Esterno Bolletta -->
+              <div>
+                <div class="relative">
+                  <i data-lucide="link" class="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                  <input type="url" id="fBillUrl" placeholder="Link Drive / iCloud / Proton (opzionale)" class="w-full bg-surface border border-border rounded-xl pl-8 pr-2.5 py-1.5 text-xs text-ink placeholder:text-muted focus:outline-none focus:border-ink transition" />
+                </div>
+              </div>
+
+              <!-- Upload File Locale/Repo Bolletta -->
+              <div class="pt-1 border-t border-border/60 flex items-center justify-between gap-2">
+                <p id="billFileName" class="text-[11px] text-slate truncate flex-1">Nessun file caricato</p>
+                <label class="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium bg-surface border border-border px-2.5 py-1 rounded-xl cursor-pointer hover:bg-subtle transition">
+                  <i data-lucide="upload" class="w-3 h-3"></i>
+                  <span>Carica PDF</span>
+                  <input type="file" id="fBillFile" accept=".pdf,image/*" onchange="handleFileSelect(event, 'bill')" class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <!-- Box 2: Evidenza / Ricevuta Pagamento -->
+            <div class="border border-border rounded-2xl p-3.5 bg-canvas/60 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-ink flex items-center gap-1.5">
+                  <i data-lucide="receipt" class="w-4 h-4 text-sage"></i>
+                  Evidenza / Ricevuta
+                </span>
+                <button type="button" id="removeReceiptBtn" onclick="clearAttachment('receipt')" class="hidden text-[11px] text-terra hover:underline">Rimuovi file</button>
+              </div>
+
+              <!-- Link Cloud Esterno Ricevuta -->
+              <div>
+                <div class="relative">
+                  <i data-lucide="link" class="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                  <input type="url" id="fReceiptUrl" placeholder="Link ricevuta su Drive / iCloud..." class="w-full bg-surface border border-border rounded-xl pl-8 pr-2.5 py-1.5 text-xs text-ink placeholder:text-muted focus:outline-none focus:border-ink transition" />
+                </div>
+              </div>
+
+              <!-- Upload File Locale/Repo Ricevuta -->
+              <div class="pt-1 border-t border-border/60 flex items-center justify-between gap-2">
+                <p id="receiptFileName" class="text-[11px] text-slate truncate flex-1">Nessun file caricato</p>
+                <label class="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium bg-surface border border-border px-2.5 py-1 rounded-xl cursor-pointer hover:bg-subtle transition">
+                  <i data-lucide="upload" class="w-3 h-3"></i>
+                  <span>Carica PDF</span>
+                  <input type="file" id="fReceiptFile" accept=".pdf,image/*" onchange="handleFileSelect(event, 'receipt')" class="hidden" />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Blocco 5: Note -->
+        <div>
+          <label class="block text-xs font-medium text-slate mb-1.5">Note aggiuntive (es. POD/PDR, matricola, rate residue)</label>
+          <textarea id="fNotes" rows="2" placeholder="Appunti personali utili per il futuro..." class="w-full bg-canvas border border-border rounded-xl px-3.5 py-2 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink transition"></textarea>
+        </div>
+
+        <!-- Footer Azioni Form -->
+        <div class="pt-3 border-t border-border flex items-center justify-end gap-2.5 sticky bottom-0 bg-surface">
+          <button type="button" onclick="closeFormModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate hover:text-ink hover:bg-subtle transition">
+            Annulla
+          </button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-ink text-white hover:bg-zinc-800 shadow-sm transition active:scale-[0.98]">
+            Salva pagamento
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALE 2: DETTAGLIO SPESA & COPIA RAPIDA COORDINATE                   -->
+  <!-- ===================================================================== -->
+  <div id="detailModal" class="fixed inset-0 z-50 modal-hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop fixed inset-0 bg-zinc-900/40 backdrop-blur-[2px]" onclick="closeDetailModal()"></div>
+    
+    <div class="modal-panel relative w-full max-w-2xl bg-surface rounded-t-3xl sm:rounded-3xl border border-border shadow-float max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between">
+        <div id="detailCategoryBadge" class="flex items-center gap-2"></div>
+        <div class="flex items-center gap-1">
+          <button id="detailDuplicateBtn" title="Duplica questa spesa" class="p-2 rounded-xl text-slate hover:text-ink hover:bg-subtle transition">
+            <i data-lucide="copy-plus" class="w-4 h-4"></i>
+          </button>
+          <button id="detailEditBtn" title="Modifica" class="p-2 rounded-xl text-slate hover:text-ink hover:bg-subtle transition">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </button>
+          <button id="detailDeleteBtn" title="Elimina" class="p-2 rounded-xl text-slate hover:text-terra hover:bg-terra-soft transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+          <button onclick="closeDetailModal()" class="p-2 rounded-xl text-slate hover:text-ink hover:bg-subtle transition ml-1">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="detailBody" class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- Popolato dinamicamente -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALE 3: VISUALIZZATORE PDF / IMMAGINE ALLEGATA                      -->
+  <!-- ===================================================================== -->
+  <div id="previewModal" class="fixed inset-0 z-[60] modal-hidden flex items-center justify-center p-2 sm:p-6">
+    <div class="modal-backdrop fixed inset-0 bg-zinc-900/60 backdrop-blur-xs" onclick="closePreviewModal()"></div>
+    <div class="modal-panel relative w-full max-w-4xl h-[88vh] bg-surface rounded-3xl border border-border shadow-float flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-border flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="file-check" class="w-4 h-4 text-sage shrink-0"></i>
+          <h3 id="previewTitle" class="text-sm font-semibold text-ink truncate">Documento</h3>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="previewDownloadBtn" download="documento" class="inline-flex items-center gap-1.5 text-xs font-medium bg-ink text-white px-3 py-1.5 rounded-xl hover:bg-zinc-800 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Scarica</span>
+          </a>
+          <button onclick="closePreviewModal()" class="p-1.5 rounded-xl text-slate hover:text-ink hover:bg-subtle">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div id="previewContent" class="flex-1 bg-canvas flex items-center justify-center overflow-auto p-2">
+        <!-- Iframe PDF o Img -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALE 4: GESTIONE CATEGORIE PERSONALIZZATE                           -->
+  <!-- ===================================================================== -->
+  <div id="categoryModal" class="fixed inset-0 z-50 modal-hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop fixed inset-0 bg-zinc-900/40 backdrop-blur-[2px]" onclick="closeCategoryModal()"></div>
+    <div class="modal-panel relative w-full max-w-md bg-surface rounded-t-3xl sm:rounded-3xl border border-border shadow-float max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between">
+        <h3 class="text-base font-semibold text-ink">Categorie di spesa</h3>
+        <button onclick="closeCategoryModal()" class="p-1.5 rounded-xl text-slate hover:text-ink hover:bg-subtle">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <!-- Form aggiungi categoria -->
+        <form onsubmit="handleAddCategory(event)" class="flex gap-2">
+          <input type="text" id="newCatName" required placeholder="Nuova categoria (es. Mutuo, TARI...)" class="flex-1 bg-canvas border border-border rounded-xl px-3.5 py-2 text-sm text-ink focus:bg-surface focus:outline-none focus:border-ink" />
+          <select id="newCatTone" aria-label="Colore badge" class="bg-canvas border border-border rounded-xl px-2.5 py-2 text-xs text-ink focus:outline-none">
+            <option value="neutral">Grigio</option>
+            <option value="avio">Avio</option>
+            <option value="sage">Salvia</option>
+            <option value="amber">Ocra</option>
+            <option value="terra">Mattone</option>
+          </select>
+          <button type="submit" class="bg-ink text-white px-3.5 py-2 rounded-xl text-sm font-medium hover:bg-zinc-800 transition shrink-0">
+            Aggiungi
+          </button>
+        </form>
+
+        <!-- Lista categorie -->
+        <div id="categoriesManageList" class="space-y-2">
+          <!-- Popolato via JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALE 5: BACKUP, IMPORT/EXPORT E RIPRISTINO                          -->
+  <!-- ===================================================================== -->
+  <div id="backupModal" class="fixed inset-0 z-50 modal-hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop fixed inset-0 bg-zinc-900/40 backdrop-blur-[2px]" onclick="closeBackupModal()"></div>
+    <div class="modal-panel relative w-full max-w-md bg-surface rounded-t-3xl sm:rounded-3xl border border-border shadow-float p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-ink">Archivio & Backup Locale</h3>
+        <button onclick="closeBackupModal()" class="p-1.5 rounded-xl text-slate hover:text-ink hover:bg-subtle">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate leading-relaxed">
+        Tutti i tuoi pagamenti, gli IBAN e i file PDF allegati sono salvati localmente nel tuo browser tramite <strong>IndexedDB</strong>. Esporta periodicamente un backup per sicurezza.
+      </p>
+
+      <div class="space-y-2.5 pt-1">
+        <button onclick="exportBackupJSON()" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-canvas hover:bg-subtle border border-border transition text-left">
+          <div class="flex items-center gap-3">
+            <i data-lucide="download-cloud" class="w-5 h-5 text-ink"></i>
+            <div>
+              <div class="text-sm font-medium text-ink">Esporta Backup Completo (.json)</div>
+              <div class="text-xs text-slate">Include pagamenti, categorie e allegati</div>
+            </div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-muted"></i>
+        </button>
+
+        <label class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-canvas hover:bg-subtle border border-border transition cursor-pointer">
+          <div class="flex items-center gap-3">
+            <i data-lucide="upload-cloud" class="w-5 h-5 text-avio"></i>
+            <div>
+              <div class="text-sm font-medium text-ink">Importa da Backup (.json)</div>
+              <div class="text-xs text-slate">Ripristina i dati da un file salvato</div>
+            </div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-muted"></i>
+          <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+        </label>
+
+        <button onclick="loadSampleData()" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-canvas hover:bg-subtle border border-border transition text-left">
+          <div class="flex items-center gap-3">
+            <i data-lucide="sparkles" class="w-5 h-5 text-amber"></i>
+            <div>
+              <div class="text-sm font-medium text-ink">Carica voci di esempio</div>
+              <div class="text-xs text-slate">Aggiunge scadenze tipiche (F24, Enel, Condominio...)</div>
+            </div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-muted"></i>
+        </button>
+
+        <button onclick="confirmClearAllData()" class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-terra-soft/60 hover:bg-terra-soft border border-terra-border transition text-left">
+          <div class="flex items-center gap-3">
+            <i data-lucide="trash-2" class="w-5 h-5 text-terra"></i>
+            <div>
+              <div class="text-sm font-medium text-terra">Svuota tutti i dati</div>
+              <div class="text-xs text-terra/80">Elimina tutte le voci dall'archivio locale</div>
+            </div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALE 6: SYNC & SICUREZZA GITHUB (CIFRATURA AES-GCM 256-BIT)         -->
+  <!-- ===================================================================== -->
+  <div id="githubModal" class="fixed inset-0 z-50 modal-hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="modal-backdrop fixed inset-0 bg-zinc-900/40 backdrop-blur-[2px]" onclick="closeGithubModal()"></div>
+    
+    <div class="modal-panel relative w-full max-w-xl bg-surface rounded-t-3xl sm:rounded-3xl border border-border shadow-float max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-border flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-ink text-white flex items-center justify-center">
+            <i data-lucide="shield-lock" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-ink">Sync & Sicurezza GitHub</h3>
+            <p class="text-[11px] text-slate">Cifratura client-side AES-GCM 256-bit prima dell'invio</p>
+          </div>
+        </div>
+        <button onclick="closeGithubModal()" class="p-1.5 rounded-xl text-slate hover:text-ink hover:bg-subtle">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <!-- Banner Stato Sincronizzazione -->
+        <div class="bg-canvas rounded-2xl p-3.5 border border-border flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="ghModalStatusDot" class="w-2.5 h-2.5 rounded-full bg-zinc-300 shrink-0"></span>
+            <div class="min-w-0">
+              <div id="ghModalStatusText" class="text-xs font-semibold text-ink truncate">Non configurato</div>
+              <div id="ghModalLastSync" class="text-[11px] text-slate truncate">Nessuna sincronizzazione effettuata</div>
+            </div>
+          </div>
+          <span class="text-[10px] font-mono uppercase px-2 py-1 rounded-lg bg-sage-soft text-sage border border-sage-border shrink-0">AES-256-GCM</span>
+        </div>
+
+        <!-- Form Configurazione -->
+        <form id="githubConfigForm" onsubmit="saveGithubConfig(event)" class="space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1">Repository Privato (utente/repo) *</label>
+              <input type="text" id="ghRepo" required placeholder="es. mariorossi/scadenzario-privato" class="w-full bg-canvas border border-border rounded-xl px-3 py-2 text-xs font-mono text-ink focus:bg-surface focus:outline-none focus:border-ink" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate mb-1">Percorso file cifrato nel repo</label>
+              <input type="text" id="ghFilePath" value="scadenzario.enc.json" placeholder="scadenzario.enc.json" class="w-full bg-canvas border border-border rounded-xl px-3 py-2 text-xs font-mono text-ink focus:bg-surface focus:outline-none focus:border-ink" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate mb-1">Fine-Grained Personal Access Token (PAT) *</label>
+            <div class="relative">
+              <input type="password" id="ghToken" required placeholder="github_pat_..." class="w-full bg-canvas border border-border rounded-xl px-3 pr-10 py-2 text-xs font-mono text-ink focus:bg-surface focus:outline-none focus:border-ink" />
+              <button type="button" onclick="toggleInputVisibility('ghToken')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate hover:text-ink">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate mb-1">Password Master di Cifratura *</label>
+            <div class="relative">
+              <input type="password" id="ghPassword" required placeholder="Scegli una password robusta per cifrare i dati" class="w-full bg-canvas border border-border rounded-xl px-3 pr-10 py-2 text-xs text-ink focus:bg-surface focus:outline-none focus:border-ink" />
+              <button type="button" onclick="toggleInputVisibility('ghPassword')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate hover:text-ink">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <p class="text-[11px] text-slate mt-1">Usata localmente (PBKDF2 + AES-GCM) per cifrare IBAN, importi e note prima del caricamento su GitHub. Usa la stessa password su tutti i tuoi dispositivi.</p>
+          </div>
+
+          <!-- Opzione Sync Allegati PDF nel repo privato -->
+          <div class="bg-canvas rounded-2xl p-3 border border-border/80 flex items-center justify-between gap-3">
+            <div>
+              <span class="text-xs font-medium text-ink block">Sincronizza anche PDF/foto nella cartella <code class="font-mono text-[11px]">/allegati/</code></span>
+              <span class="text-[11px] text-slate">Se disattivato, su GitHub va solo il JSON cifrato (consigliato se usi link Drive/iCloud)</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" id="ghSyncAttachments" class="sr-only peer">
+              <div class="w-10 h-6 bg-zinc-300 rounded-full peer peer-checked:bg-sage toggle-track flex items-center px-0.5">
+                <div class="w-5 h-5 bg-white rounded-full shadow-xs toggle-thumb peer-checked:translate-x-4"></div>
+              </div>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button type="button" onclick="disconnectGithub()" class="text-xs text-terra hover:underline">
+              Rimuovi credenziali da questo browser
+            </button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-ink text-white text-xs font-medium hover:bg-zinc-800 transition">
+              Salva configurazione
+            </button>
+          </div>
+        </form>
+
+        <!-- Azioni di Sincronizzazione Manuale -->
+        <div class="pt-3 border-t border-border space-y-2.5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate">Azioni Sincronizzazione</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" id="btnSyncSmart" onclick="syncWithGithub('smart')" class="sm:col-span-3 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-sage text-white text-xs sm:text-sm font-medium hover:opacity-95 transition">
+              <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+              <span>Sincronizza ora (Unisci & Aggiorna)</span>
+            </button>
+            <button type="button" onclick="syncWithGithub('push')" class="sm:col-span-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-canvas border border-border text-xs font-medium text-ink hover:bg-subtle transition">
+              <i data-lucide="arrow-up-circle" class="w-3.5 h-3.5 text-avio"></i>
+              <span>Carica (Push)</span>
+            </button>
+            <button type="button" onclick="syncWithGithub('pull')" class="sm:col-span-2 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-canvas border border-border text-xs font-medium text-ink hover:bg-subtle transition">
+              <i data-lucide="arrow-down-circle" class="w-3.5 h-3.5 text-amber"></i>
+              <span>Scarica da GitHub (Pull)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Guida Rapida a Fisarmonica -->
+        <details class="bg-canvas rounded-2xl border border-border/80 p-3.5 text-xs text-slate">
+          <summary class="font-medium text-ink cursor-pointer select-none flex items-center justify-between">
+            <span>Come creare un Fine-Grained Token sicuro in 1 minuto</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 text-slate"></i>
+          </summary>
+          <ol class="list-decimal list-inside space-y-1.5 mt-2.5 text-[11px] leading-relaxed">
+            <li>Su GitHub crea un nuovo repository impostandolo su <strong>Private</strong> (es. <code class="font-mono">mio-scadenzario</code>).</li>
+            <li>Vai su <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong> e clicca <em>Generate new token</em>.</li>
+            <li>In <strong>Repository access</strong> seleziona <em>Only select repositories</em> e scegli solo il tuo repo privato.</li>
+            <li>In <strong>Permissions → Repository permissions</strong> imposta <strong>Contents</strong> su <em>Read and write</em>.</li>
+            <li>Genera il token, incollalo qui sopra insieme a una tua <strong>Password Master</strong> e premi <em>Salva configurazione</em>.</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE CONFERMA PERSONALIZZATA (No window.confirm) -->
+  <div id="confirmDialog" class="fixed inset-0 z-[60] modal-hidden flex items-center justify-center p-4">
+    <div class="modal-backdrop fixed inset-0 bg-zinc-900/50 backdrop-blur-[2px]" onclick="closeConfirmDialog()"></div>
+    <div class="modal-panel relative w-full max-w-sm bg-surface rounded-3xl border border-border shadow-float p-5 space-y-4">
+      <h4 id="confirmTitle" class="text-base font-semibold text-ink">Conferma azione</h4>
+      <p id="confirmMessage" class="text-sm text-slate">Sei sicuro di voler procedere?</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfirmDialog()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate hover:bg-subtle transition">Annulla</button>
+        <button id="confirmProceedBtn" class="px-4 py-2 rounded-xl text-sm font-medium bg-terra text-white hover:opacity-90 transition">Conferma</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST FEEDBACK -->
+  <div id="toastContainer" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[70] pointer-events-none"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * ARCHITETTURA DATI & INDEXEDDB
+     * Utilizziamo IndexedDB per salvare pagamenti, categorie e file reali (PDF/Img)
+     * in formato Base64/Blob senza incappare nei limiti ristretti di localStorage.
+     * ============================================================================
+     */
+    const DB_NAME = 'ScadenzarioItalianoDB';
+    const DB_VERSION = 1;
+    let db = null;
+
+    // Stato globale dell'applicazione
+    const state = {
+      payments: [],
+      categories: [],
+      selectedYear: new Date().getFullYear(),
+      statusFilter: 'all',      // 'all' | 'unpaid' | 'overdue' | 'paid'
+      categoryFilter: 'all',    // 'all' | categoryId
+      searchQuery: '',
+      sortBy: 'dueAsc',
+      tempAttachments: {
+        bill: null,             // { name, type, size, dataUrl, repoPath? }
+        receipt: null           // { name, type, size, dataUrl, repoPath? }
+      },
+      githubConfig: {
+        repo: '',
+        filePath: 'scadenzario.enc.json',
+        token: '',
+        password: '',
+        syncAttachments: false,
+        lastSync: null
+      },
+      isSyncing: false,
+      currentPreviewUrl: null
+    };
+
+    // Categorie predefinite pensate per un cittadino italiano
+    const DEFAULT_CATEGORIES = [
+      { id: 'condominio', name: 'Spese Condominiali', icon: 'building-2', tone: 'neutral', system: true },
+      { id: 'bollette', name: 'Bollette & Utenze', icon: 'zap', tone: 'amber', system: true },
+      { id: 'tasse_piva', name: 'Tasse P.IVA / F24', icon: 'landmark', tone: 'avio', system: true },
+      { id: 'universita', name: 'Tasse Universitarie', icon: 'graduation-cap', tone: 'avio', system: true },
+      { id: 'telepass', name: 'Telepass & Mobilità', icon: 'car', tone: 'neutral', system: true },
+      { id: 'assicurazioni', name: 'Assicurazioni / Bollo', icon: 'shield-check', tone: 'sage', system: true },
+      { id: 'altro', name: 'Altro', icon: 'folder', tone: 'neutral', system: true }
+    ];
+
+    // Mappa stili colori spenti/desaturati per categoria
+    const TONE_CLASSES = {
+      neutral: 'bg-subtle text-ink border-border',
+      avio: 'bg-avio-soft text-avio border-avio-border',
+      sage: 'bg-sage-soft text-sage border-sage-border',
+      amber: 'bg-amber-soft text-amber border-amber-border',
+      terra: 'bg-terra-soft text-terra border-terra-border'
+    };
+
+    // Inizializzazione IndexedDB
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+        request.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains('payments')) {
+            database.createObjectStore('payments', { keyPath: 'id' });
+          }
+          if (!database.objectStoreNames.contains('categories')) {
+            database.createObjectStore('categories', { keyPath: 'id' });
+          }
+          if (!database.objectStoreNames.contains('meta')) {
+            database.createObjectStore('meta', { keyPath: 'key' });
+          }
+        };
+
+        request.onsuccess = (e) => {
+          db = e.target.result;
+          resolve(db);
+        };
+
+        request.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    // Helper generici CRUD IndexedDB
+    function dbGetAll(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const store = tx.objectStore(storeName);
+        const req = store.getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(storeName, item) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        const req = store.put(item);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbDelete(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        const req = store.delete(key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbClear(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        const req = store.clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGetMeta(key) {
+      return new Promise((resolve) => {
+        const tx = db.transaction('meta', 'readonly');
+        const req = tx.objectStore('meta').get(key);
+        req.onsuccess = () => resolve(req.result ? req.result.value : null);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    // ============================================================================
+    // DATI DI ESEMPIO REALISTICI (CITTADINO ITALIANO)
+    // ============================================================================
+    function generateSamplePayments() {
+      const y = new Date().getFullYear();
+      const today = new Date();
+      
+      // Helper per date relative ad oggi nell'anno corrente
+      const formatRelDate = (offsetDays) => {
+        const d = new Date(today);
+        d.setDate(d.getDate() + offsetDays);
+        // Mantieni nell'anno corrente se possibile
+        if (d.getFullYear() !== y) {
+          return `${y}-${String(today.getMonth() + 1).padStart(2, '0')}-15`;
+        }
+        return d.toISOString().split('T')[0];
+      };
+
+      return [
+        {
+          id: 'sample-1',
+          title: 'Rata Spese Condominiali (3ª Rata Ordinaria)',
+          categoryId: 'condominio',
+          payee: 'Studio Amministrazioni Bianchi Srl',
+          amount: 245.00,
+          dueDate: formatRelDate(6),
+          recurrence: '3',
+          isPaid: false,
+          paidDate: '',
+          paymentMethod: 'Bonifico Bancario',
+          autoDebit: false,
+          iban: 'IT60X0542811101000000123456',
+          code: '',
+          causale: 'Rata 3/4 Condominio Via Roma 14 - Scala B Int. 5',
+          notes: 'Include quota riscaldamento centralizzato.',
+          billUrl: '',
+          receiptUrl: '',
+          billAttachment: null,
+          receiptAttachment: null,
+          updatedAt: Date.now() - 500000,
+          createdAt: Date.now() - 500000
+        },
+        {
+          id: 'sample-2',
+          title: 'Bolletta Energia Elettrica - Bimestre Precedente',
+          categoryId: 'bollette',
+          payee: 'Enel Energia S.p.A.',
+          amount: 118.40,
+          dueDate: formatRelDate(14),
+          recurrence: '2',
+          isPaid: false,
+          paidDate: '',
+          paymentMethod: 'Addebito Diretto SDD',
+          autoDebit: true,
+          iban: '',
+          code: 'CBILL 09283 / Cod. Avviso 3020194827162534',
+          causale: 'Fornitura Luce POD IT001E12345678',
+          notes: 'Addebito automatico su conto principale il giorno della scadenza.',
+          billUrl: '',
+          receiptUrl: '',
+          billAttachment: null,
+          receiptAttachment: null,
+          updatedAt: Date.now() - 400000,
+          createdAt: Date.now() - 400000
+        },
+        {
+          id: 'sample-3',
+          title: 'F24 Acconto Imposta Sostitutiva & Contributi INPS',
+          categoryId: 'tasse_piva',
+          payee: 'Agenzia delle Entrate (Modello F24)',
+          amount: 1420.00,
+          dueDate: `${y}-06-30`,
+          recurrence: 'none',
+          isPaid: true,
+          paidDate: `${y}-06-28`,
+          paymentMethod: 'Modello F24',
+          autoDebit: false,
+          iban: '',
+          code: 'Codici Tributo: 1790 - 1792 - PXX',
+          causale: 'Saldo e Primo Acconto Regime Forfettario + Gestione Separata',
+          notes: 'Quietanza F24 scaricata dal cassetto fiscale.',
+          billUrl: '',
+          receiptUrl: '',
+          billAttachment: null,
+          receiptAttachment: null,
+          updatedAt: Date.now() - 300000,
+          createdAt: Date.now() - 300000
+        },
+        {
+          id: 'sample-4',
+          title: 'Seconda Rata Tasse Universitarie (PagoPA)',
+          categoryId: 'universita',
+          payee: 'Università degli Studi',
+          amount: 486.00,
+          dueDate: `${y}-03-31`,
+          recurrence: 'none',
+          isPaid: true,
+          paidDate: `${y}-03-25`,
+          paymentMethod: 'PagoPA / CBILL',
+          autoDebit: false,
+          iban: '',
+          code: 'IUV 01202600084726152',
+          causale: 'Seconda rata contribuzione studentesca A.A. corrente',
+          notes: 'Matricola 884920 - Detraibile nel 730.',
+          billUrl: '',
+          receiptUrl: '',
+          billAttachment: null,
+          receiptAttachment: null,
+          updatedAt: Date.now() - 200000,
+          createdAt: Date.now() - 200000
+        },
+        {
+          id: 'sample-5',
+          title: 'Fattura Telepass Family + Pedaggi Trimestrali',
+          categoryId: 'telepass',
+          payee: 'Telepass S.p.A.',
+          amount: 42.85,
+          dueDate: `${y}-02-15`,
+          recurrence: '3',
+          isPaid: true,
+          paidDate: `${y}-02-15`,
+          paymentMethod: 'Addebito Diretto SDD',
+          autoDebit: true,
+          iban: '',
+          code: 'Contratto 904827162',
+          causale: 'Addebito SDD pedaggi autostradali e canone',
+          notes: 'Targa associata AB123CD.',
+          billUrl: '',
+          receiptUrl: '',
+          billAttachment: null,
+          receiptAttachment: null,
+          updatedAt: Date.now() - 100000,
+          createdAt: Date.now() - 100000
+        },
+        {
+          id: 'sample-6',
+          title: 'Bolletta Gas Naturale - Conguaglio Invernale',
+          categoryId: 'bollette',
+          payee: 'Plenitude S.p.A.',
+          amount: 164.90,
+          dueDate: formatRelDate(-4),
+          recurrence: '2',
+          isPaid: false,
+          paidDate: '',
+          paymentMethod: 'PagoPA / CBILL',
+          autoDebit: false,
+          iban: 'IT22W0306909606100000065432',
+          code: 'Avviso PagoPA 3011928374655647',
+          causale: 'Saldo bolletta Gas PDR 09876543210987',
+          notes: 'Verificare autolettura prima di pagare.',
+          billUrl: '',
+          receiptUrl: '',
+          billAttachment: null,
+          receiptAttachment: null,
+          updatedAt: Date.now() - 50000,
+          createdAt: Date.now() - 50000
+        }
+      ];
+    }
+
+    // ============================================================================
+    // INIZIALIZZAZIONE APP
+    // ============================================================================
+    async function bootApp() {
+      try {
+        await initDB();
+
+        // Carica categorie o inizializza default
+        let cats = await dbGetAll('categories');
+        if (cats.length === 0) {
+          for (const c of DEFAULT_CATEGORIES) {
+            await dbPut('categories', c);
+          }
+          cats = [...DEFAULT_CATEGORIES];
+        }
+        state.categories = cats;
+
+        // Carica pagamenti; al primissimo avvio inserisce esempi realistici
+        let payments = await dbGetAll('payments');
+        const initialized = await dbGetMeta('initialized');
+        if (payments.length === 0 && !initialized) {
+          const samples = generateSamplePayments();
+          for (const p of samples) {
+            await dbPut('payments', p);
+          }
+          await dbPut('meta', { key: 'initialized', value: true });
+          payments = samples;
+        }
+        state.payments = payments;
+
+        // Carica eventuale configurazione GitHub salvata localmente
+        const savedGh = await dbGetMeta('githubConfig');
+        if (savedGh) {
+          state.githubConfig = { ...state.githubConfig, ...savedGh };
+        }
+
+        setupEventListeners();
+        populateYearSelector();
+        updateGithubStatusUI();
+        renderAll();
+
+        // Se GitHub è già configurato, esegue un pull/sync silenzioso all'avvio
+        if (isGithubConfigured()) {
+          syncWithGithub('smart', true);
+        }
+      } catch (err) {
+        console.error('Errore inizializzazione:', err);
+        showToast('Errore nel caricamento del database locale');
+      }
+    }
+
+    function setupEventListeners() {
+      // Cambio anno solare
+      document.getElementById('yearFilter').addEventListener('change', (e) => {
+        state.selectedYear = parseInt(e.target.value, 10);
+        renderAll();
+      });
+
+      // Ricerca in tempo reale
+      const searchInput = document.getElementById('searchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value.trim().toLowerCase();
+        clearBtn.classList.toggle('hidden', !state.searchQuery);
+        renderPaymentsList();
+      });
+
+      // Ordinamento
+      document.getElementById('sortSelect').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderPaymentsList();
+      });
+
+      // Tasto ESC chiude modali
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closePreviewModal();
+          closeFormModal();
+          closeDetailModal();
+          closeCategoryModal();
+          closeBackupModal();
+          closeGithubModal();
+          closeConfirmDialog();
+        }
+      });
+    }
+
+    // ============================================================================
+    // FORMATTAZIONE & HELPER DI CALCOLO
+    // ============================================================================
+    function formatCurrency(val) {
+      return new Intl.NumberFormat('it-IT', {
+        style: 'currency',
+        currency: 'EUR'
+      }).format(Number(val) || 0);
+    }
+
+    function formatDateIT(dateStr) {
+      if (!dateStr) return '—';
+      const [y, m, d] = dateStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function getDaysDiffFromToday(dateStr) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const target = new Date(y, m - 1, d);
+      const diffTime = target - today;
+      return Math.round(diffTime / (1000 * 60 * 60 * 24));
+    }
+
+    function getPaymentStatusInfo(payment) {
+      if (payment.isPaid) {
+        return {
+          code: 'paid',
+          label: 'Pagato',
+          badgeClass: 'bg-sage-soft text-sage border-sage-border',
+          dotClass: 'bg-sage'
+        };
+      }
+      const days = getDaysDiffFromToday(payment.dueDate);
+      if (days < 0) {
+        return {
+          code: 'overdue',
+          label: `Scaduto da ${Math.abs(days)} gg`,
+          badgeClass: 'bg-terra-soft text-terra border-terra-border',
+          dotClass: 'bg-terra'
+        };
+      }
+      if (days === 0) {
+        return {
+          code: 'due_soon',
+          label: 'Scade oggi',
+          badgeClass: 'bg-amber-soft text-amber border-amber-border',
+          dotClass: 'bg-amber'
+        };
+      }
+      if (days <= 15) {
+        return {
+          code: 'due_soon',
+          label: `Tra ${days} gg`,
+          badgeClass: 'bg-amber-soft text-amber border-amber-border',
+          dotClass: 'bg-amber'
+        };
+      }
+      return {
+        code: 'upcoming',
+        label: `Tra ${days} gg`,
+        badgeClass: 'bg-subtle text-slate border-border',
+        dotClass: 'bg-slate'
+      };
+    }
+
+    function getCategoryById(id) {
+      return state.categories.find(c => c.id === id) || {
+        id: 'altro',
+        name: 'Altro',
+        icon: 'folder',
+        tone: 'neutral'
+      };
+    }
+
+    // ============================================================================
+    // RENDERING INTERFACCIA COMPLETA
+    // ============================================================================
+    function renderAll() {
+      populateYearSelector();
+      renderDashboardSummary();
+      renderCategoryFilterBar();
+      renderPaymentsList();
+      lucide.createIcons();
+    }
+
+    function populateYearSelector() {
+      const currentYear = new Date().getFullYear();
+      const yearsSet = new Set([currentYear - 1, currentYear, currentYear + 1]);
+      
+      state.payments.forEach(p => {
+        if (p.dueDate) yearsSet.add(parseInt(p.dueDate.split('-')[0], 10));
+        if (p.paidDate) yearsSet.add(parseInt(p.paidDate.split('-')[0], 10));
+      });
+
+      const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
+      const select = document.getElementById('yearFilter');
+      select.innerHTML = sortedYears.map(y => 
+        `<option value="${y}" ${y === state.selectedYear ? 'selected' : ''}>Anno ${y}</option>`
+      ).join('');
+    }
+
+    // 1. RENDERING RIEPILOGO ANNO SOLARE (DAL 1° GENNAIO) & IMMINENTI
+    function renderDashboardSummary() {
+      const year = state.selectedYear;
+      document.getElementById('lblYearPaid').textContent = year;
+      document.getElementById('lblYearDue').textContent = year;
+
+      // Spese pagate nell'anno solare selezionato (dal 1° gennaio al 31 dicembre)
+      // Si considera la data di pagamento effettivo se presente, altrimenti la data di scadenza
+      const paidInYear = state.payments.filter(p => {
+        if (!p.isPaid) return false;
+        const refDate = p.paidDate || p.dueDate;
+        return refDate && refDate.startsWith(String(year));
+      });
+
+      const totalPaid = paidInYear.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+      document.getElementById('statPaidYear').textContent = formatCurrency(totalPaid);
+      document.getElementById('statPaidCount').textContent = `${paidInYear.length} ${paidInYear.length === 1 ? 'pagamento saldato' : 'pagamenti saldati'}`;
+
+      // Spese ancora da pagare nell'anno selezionato
+      const dueInYear = state.payments.filter(p => {
+        if (p.isPaid) return false;
+        return p.dueDate && p.dueDate.startsWith(String(year));
+      });
+
+      const totalDue = dueInYear.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+      const overdueCount = dueInYear.filter(p => getDaysDiffFromToday(p.dueDate) < 0).length;
+
+      document.getElementById('statDueYear').textContent = formatCurrency(totalDue);
+      document.getElementById('statDueCount').textContent = `${dueInYear.length} ${dueInYear.length === 1 ? 'scadenza aperta' : 'scadenze aperte'}`;
+
+      const overdueBadge = document.getElementById('statOverdueBadge');
+      if (overdueCount > 0) {
+        overdueBadge.textContent = `${overdueCount} ${overdueCount === 1 ? 'scaduta' : 'scadute'}`;
+        overdueBadge.classList.remove('hidden');
+      } else {
+        overdueBadge.classList.add('hidden');
+      }
+
+      // Prossime scadenze imminenti (non pagate, scadute o entro 30 giorni, ordinate per urgenza)
+      const imminent = state.payments
+        .filter(p => !p.isPaid && getDaysDiffFromToday(p.dueDate) <= 30)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+        .slice(0, 3);
+
+      const upcomingContainer = document.getElementById('upcomingList');
+      if (imminent.length === 0) {
+        upcomingContainer.innerHTML = `
+          <div class="py-3 text-center bg-canvas rounded-2xl border border-border/60">
+            <p class="text-xs text-slate">Nessuna scadenza nei prossimi 30 giorni</p>
+          </div>
+        `;
+      } else {
+        upcomingContainer.innerHTML = imminent.map(p => {
+          const days = getDaysDiffFromToday(p.dueDate);
+          const isOverdue = days < 0;
+          const badgeColor = isOverdue ? 'text-terra bg-terra-soft' : 'text-amber bg-amber-soft';
+          const dayLabel = isOverdue ? `-${Math.abs(days)}g` : (days === 0 ? 'Oggi' : `${days}g`);
+
+          return `
+            <div onclick="openDetailModal('${p.id}')" class="flex items-center justify-between gap-2 p-2 rounded-xl bg-canvas hover:bg-subtle/80 border border-border/60 cursor-pointer transition">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-medium text-ink truncate">${escapeHTML(p.title)}</p>
+                <p class="text-[11px] text-slate">${formatDateIT(p.dueDate)}</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-xs font-semibold text-ink">${formatCurrency(p.amount)}</span>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${badgeColor}">${dayLabel}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // 2. RENDERING BARRA FILTRI CATEGORIA
+    function renderCategoryFilterBar() {
+      const bar = document.getElementById('categoryFilterBar');
+      const allActive = state.categoryFilter === 'all';
+      
+      let html = `
+        <button onclick="setCategoryFilter('all')" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition ${
+          allActive 
+            ? 'bg-ink text-white border-ink shadow-xs' 
+            : 'bg-surface text-slate border-border hover:text-ink hover:border-zinc-300'
+        }">
+          Tutte le categorie
+        </button>
+      `;
+
+      state.categories.forEach(cat => {
+        const active = state.categoryFilter === cat.id;
+        html += `
+          <button onclick="setCategoryFilter('${cat.id}')" class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition ${
+            active 
+              ? 'bg-ink text-white border-ink shadow-xs' 
+              : 'bg-surface text-slate border-border hover:text-ink hover:border-zinc-300'
+          }">
+            <i data-lucide="${cat.icon || 'tag'}" class="w-3.5 h-3.5"></i>
+            <span>${escapeHTML(cat.name)}</span>
+          </button>
+        `;
+      });
+
+      bar.innerHTML = html;
+    }
+
+    // 3. RENDERING LISTA PAGAMENTI FILTRATA E ORDINATA
+    function renderPaymentsList() {
+      const yearStr = String(state.selectedYear);
+
+      let filtered = state.payments.filter(p => {
+        // Filtro Anno
+        const matchesYear = (p.dueDate && p.dueDate.startsWith(yearStr)) || (p.paidDate && p.paidDate.startsWith(yearStr));
+        if (!matchesYear) return false;
+
+        // Filtro Categoria
+        if (state.categoryFilter !== 'all' && p.categoryId !== state.categoryFilter) return false;
+
+        // Filtro Stato
+        if (state.statusFilter === 'paid' && !p.isPaid) return false;
+        if (state.statusFilter === 'unpaid' && p.isPaid) return false;
+        if (state.statusFilter === 'overdue') {
+          if (p.isPaid || getDaysDiffFromToday(p.dueDate) >= 0) return false;
+        }
+
+        // Ricerca testuale
+        if (state.searchQuery) {
+          const hay = [
+            p.title,
+            p.payee,
+            p.causale,
+            p.iban,
+            p.code,
+            p.notes,
+            String(p.amount)
+          ].join(' ').toLowerCase();
+          if (!hay.includes(state.searchQuery)) return false;
+        }
+
+        return true;
+      });
+
+      // Ordinamento
+      filtered.sort((a, b) => {
+        if (state.sortBy === 'dueAsc') return a.dueDate.localeCompare(b.dueDate);
+        if (state.sortBy === 'dueDesc') return b.dueDate.localeCompare(a.dueDate);
+        if (state.sortBy === 'amountDesc') return Number(b.amount) - Number(a.amount);
+        if (state.sortBy === 'amountAsc') return Number(a.amount) - Number(b.amount);
+        return 0;
+      });
+
+      const listEl = document.getElementById('paymentsList');
+      const emptyEl = document.getElementById('emptyState');
+      const counterEl = document.getElementById('resultsCounter');
+      const resetSampleBtn = document.getElementById('resetSampleBtn');
+
+      counterEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'voce visualizzata' : 'voci visualizzate'}`;
+      resetSampleBtn.classList.toggle('hidden', state.payments.length > 0);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        lucide.createIcons();
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+
+      listEl.innerHTML = filtered.map(p => {
+        const cat = getCategoryById(p.categoryId);
+        const catTone = TONE_CLASSES[cat.tone] || TONE_CLASSES.neutral;
+        const status = getPaymentStatusInfo(p);
+        const hasBill = Boolean(p.billAttachment || p.billUrl);
+        const hasReceipt = Boolean(p.receiptAttachment || p.receiptUrl);
+
+        return `
+          <article class="payment-card bg-surface rounded-3xl p-4 sm:p-5 border border-border shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4">
+            
+            <!-- Colonna Sinistra: Info Principali -->
+            <div onclick="openDetailModal('${p.id}')" class="flex items-start gap-3.5 cursor-pointer flex-1 min-w-0">
+              <!-- Icona Categoria -->
+              <div class="w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 mt-0.5 ${catTone}">
+                <i data-lucide="${cat.icon || 'tag'}" class="w-5 h-5"></i>
+              </div>
+
+              <div class="min-w-0 flex-1 space-y-1">
+                <!-- Badge categoria + Stato + SDD -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-medium text-slate">${escapeHTML(cat.name)}</span>
+                  <span class="text-muted">•</span>
+                  <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border ${status.badgeClass}">
+                    <span class="w-1.5 h-1.5 rounded-full ${status.dotClass}"></span>
+                    ${status.label}
+                  </span>
+                  ${p.autoDebit ? `
+                    <span class="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-subtle text-slate border border-border" title="Addebito diretto automatico">
+                      <i data-lucide="repeat" class="w-2.5 h-2.5"></i> SDD
+                    </span>
+                  ` : ''}
+                </div>
+
+                <!-- Titolo -->
+                <h3 class="text-base font-semibold text-ink truncate ${p.isPaid ? 'line-through decoration-zinc-300 text-zinc-600' : ''}">
+                  ${escapeHTML(p.title)}
+                </h3>
+
+                <!-- Sottotitolo: Ente + Scadenza + Indicatori Allegati/IBAN -->
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate">
+                  ${p.payee ? `<span class="truncate max-w-[200px]">${escapeHTML(p.payee)}</span>` : ''}
+                  <span class="inline-flex items-center gap-1 font-medium text-ink/80">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-muted"></i>
+                    Scad. ${formatDateIT(p.dueDate)}
+                  </span>
+                  ${p.isPaid && p.paidDate ? `
+                    <span class="text-sage text-[11px]">(Pagato il ${formatDateIT(p.paidDate)})</span>
+                  ` : ''}
+                </div>
+
+                <!-- Pillole rapide per allegati, link cloud e copia IBAN -->
+                ${(hasBill || hasReceipt || p.iban) ? `
+                  <div class="pt-1.5 flex flex-wrap items-center gap-1.5" onclick="event.stopPropagation()">
+                    ${p.billAttachment ? `
+                      <button onclick="openAttachmentPreview('${p.id}', 'bill')" class="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-lg bg-avio-soft text-avio border border-avio-border hover:opacity-85 transition">
+                        <i data-lucide="file-text" class="w-3 h-3"></i>
+                        <span>Bolletta</span>
+                      </button>
+                    ` : (p.billUrl ? `
+                      <a href="${escapeAttr(p.billUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-lg bg-avio-soft text-avio border border-avio-border hover:opacity-85 transition">
+                        <i data-lucide="external-link" class="w-3 h-3"></i>
+                        <span>Bolletta Cloud</span>
+                      </a>
+                    ` : '')}
+                    ${p.receiptAttachment ? `
+                      <button onclick="openAttachmentPreview('${p.id}', 'receipt')" class="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-lg bg-sage-soft text-sage border border-sage-border hover:opacity-85 transition">
+                        <i data-lucide="receipt" class="w-3 h-3"></i>
+                        <span>Ricevuta</span>
+                      </button>
+                    ` : (p.receiptUrl ? `
+                      <a href="${escapeAttr(p.receiptUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-lg bg-sage-soft text-sage border border-sage-border hover:opacity-85 transition">
+                        <i data-lucide="external-link" class="w-3 h-3"></i>
+                        <span>Ricevuta Cloud</span>
+                      </a>
+                    ` : '')}
+                    ${p.iban ? `
+                      <button onclick="copyText('${escapeAttr(p.iban)}', 'IBAN copiato negli appunti')" class="inline-flex items-center gap-1 text-[11px] font-mono px-2.5 py-1 rounded-lg bg-subtle text-slate hover:text-ink border border-border transition" title="Copia IBAN">
+                        <i data-lucide="copy" class="w-3 h-3"></i>
+                        <span>IBAN</span>
+                      </button>
+                    ` : ''}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Colonna Destra: Importo + Toggle Pagato + Azioni Rapide -->
+            <div class="flex items-center justify-between md:justify-end gap-4 pt-3 md:pt-0 border-t md:border-t-0 border-border/70 shrink-0">
+              
+              <!-- Importo -->
+              <div class="text-left md:text-right">
+                <div class="text-lg font-semibold tracking-tight text-ink">${formatCurrency(p.amount)}</div>
+                ${p.paymentMethod ? `<div class="text-[11px] text-muted hidden sm:block">${escapeHTML(p.paymentMethod)}</div>` : ''}
+              </div>
+
+              <!-- Controlli Interattivi -->
+              <div class="flex items-center gap-2">
+                <!-- Bottone Duplica (chiave per bollette e rate) -->
+                <button onclick="duplicatePayment('${p.id}')" title="Duplica spesa per prossimo periodo" class="p-2 rounded-xl bg-canvas hover:bg-subtle text-slate hover:text-ink border border-border transition active:scale-95">
+                  <i data-lucide="copy-plus" class="w-4 h-4"></i>
+                </button>
+
+                <!-- Bottone Modifica -->
+                <button onclick="openFormModal('${p.id}')" title="Modifica" class="p-2 rounded-xl bg-canvas hover:bg-subtle text-slate hover:text-ink border border-border transition active:scale-95">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+
+                <!-- Toggle Switch Pagato / Da Pagare -->
+                <button 
+                  type="button"
+                  role="switch"
+                  aria-checked="${p.isPaid}"
+                  onclick="togglePaymentPaid('${p.id}')"
+                  title="${p.isPaid ? 'Segna come da pagare' : 'Segna come pagato'}"
+                  class="group relative inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-full border transition cursor-pointer ${
+                    p.isPaid 
+                      ? 'bg-sage-soft border-sage-border text-sage' 
+                      : 'bg-canvas border-border text-slate hover:border-zinc-300'
+                  }"
+                >
+                  <span class="text-xs font-medium select-none">${p.isPaid ? 'Pagato' : 'Salda'}</span>
+                  <span class="w-8 h-5 rounded-full flex items-center px-0.5 transition-colors ${p.isPaid ? 'bg-sage' : 'bg-zinc-300'}">
+                    <span class="w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${p.isPaid ? 'translate-x-3' : 'translate-x-0'}"></span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+          </article>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // ============================================================================
+    // AZIONI RAPIDE: TOGGLE PAGATO, DUPLICA, ELIMINA
+    // ============================================================================
+    async function togglePaymentPaid(id) {
+      const item = state.payments.find(p => p.id === id);
+      if (!item) return;
+
+      item.isPaid = !item.isPaid;
+      item.updatedAt = Date.now();
+      if (item.isPaid) {
+        item.paidDate = new Date().toISOString().split('T')[0];
+        showToast(`"${item.title}" segnato come pagato`);
+      } else {
+        item.paidDate = '';
+        showToast(`"${item.title}" riportato tra le scadenze da pagare`);
+      }
+
+      await dbPut('payments', item);
+      renderAll();
+      triggerAutoSync();
+    }
+
+    // Duplicazione intelligente per bollette, rate condominiali, tasse ricorrenti
+    function duplicatePayment(id) {
+      const orig = state.payments.find(p => p.id === id);
+      if (!orig) return;
+
+      openFormModal();
+
+      // Imposta badge modalità duplicazione
+      document.getElementById('formModalTitle').textContent = 'Duplica pagamento';
+      const modeBadge = document.getElementById('formBadgeMode');
+      modeBadge.textContent = 'Duplicato da voce esistente';
+      modeBadge.classList.remove('hidden');
+
+      // Copia tutti i dati fissi
+      document.getElementById('entryId').value = ''; // Nuovo ID al salvataggio
+      document.getElementById('fTitle').value = orig.title;
+      document.getElementById('fCategory').value = orig.categoryId;
+      document.getElementById('fPayee').value = orig.payee || '';
+      document.getElementById('fAmount').value = orig.amount;
+      document.getElementById('fRecurrence').value = orig.recurrence || '2';
+      document.getElementById('fAutoDebit').checked = Boolean(orig.autoDebit);
+      document.getElementById('fPaymentMethod').value = orig.paymentMethod || 'Bonifico Bancario';
+      document.getElementById('fIban').value = orig.iban || '';
+      document.getElementById('fCode').value = orig.code || '';
+      document.getElementById('fCausale').value = orig.causale || '';
+      document.getElementById('fNotes').value = orig.notes || '';
+
+      // Azzera stato pagato (è una nuova scadenza)
+      document.getElementById('fIsPaid').checked = false;
+      togglePaidDateField();
+
+      // Calcola automaticamente la prossima data di scadenza in base alla ricorrenza (default +1 o +2 mesi)
+      if (orig.dueDate) {
+        const monthsToAdd = orig.recurrence && orig.recurrence !== 'none' ? parseInt(orig.recurrence, 10) : 1;
+        const [y, m, d] = orig.dueDate.split('-').map(Number);
+        const nextDate = new Date(y, (m - 1) + monthsToAdd, d);
+        document.getElementById('fDueDate').value = nextDate.toISOString().split('T')[0];
+      }
+
+      // Evidenzia il campo importo così l'utente può aggiornarlo subito se è una bolletta variabile
+      setTimeout(() => {
+        const amtInput = document.getElementById('fAmount');
+        amtInput.focus();
+        amtInput.select();
+      }, 150);
+
+      showToast('Dati copiati: aggiorna data, importo e allega la nuova bolletta');
+    }
+
+    function requestDeletePayment(id) {
+      const item = state.payments.find(p => p.id === id);
+      if (!item) return;
+
+      openConfirmDialog(
+        'Elimina pagamento',
+        `Vuoi eliminare definitivamente "${item.title}" e gli eventuali documenti allegati?`,
+        async () => {
+          await dbDelete('payments', id);
+          state.payments = state.payments.filter(p => p.id !== id);
+          // Registra eliminazione per propagarla al sync GitHub
+          const deletedIds = (await dbGetMeta('deletedIds')) || [];
+          if (!deletedIds.includes(id)) {
+            deletedIds.push(id);
+            await dbPut('meta', { key: 'deletedIds', value: deletedIds });
+          }
+          closeDetailModal();
+          renderAll();
+          showToast('Pagamento eliminato');
+          triggerAutoSync();
+        }
+      );
+    }
+
+    // ============================================================================
+    // GESTIONE MODALE FORM & ALLEGATI (PDF / IMMAGINI)
+    // ============================================================================
+    function openFormModal(editId = null) {
+      const modal = document.getElementById('formModal');
+      const form = document.getElementById('paymentForm');
+      form.reset();
+
+      // Popola select categorie
+      const catSelect = document.getElementById('fCategory');
+      catSelect.innerHTML = state.categories.map(c => 
+        `<option value="${c.id}">${escapeHTML(c.name)}</option>`
+      ).join('');
+
+      state.tempAttachments = { bill: null, receipt: null };
+      updateAttachmentUI('bill');
+      updateAttachmentUI('receipt');
+
+      const modeBadge = document.getElementById('formBadgeMode');
+      modeBadge.classList.add('hidden');
+
+      if (editId) {
+        const p = state.payments.find(item => item.id === editId);
+        if (!p) return;
+
+        document.getElementById('formModalTitle').textContent = 'Modifica pagamento';
+        document.getElementById('entryId').value = p.id;
+        document.getElementById('fTitle').value = p.title;
+        document.getElementById('fCategory').value = p.categoryId;
+        document.getElementById('fPayee').value = p.payee || '';
+        document.getElementById('fAmount').value = p.amount;
+        document.getElementById('fDueDate').value = p.dueDate;
+        document.getElementById('fRecurrence').value = p.recurrence || 'none';
+        document.getElementById('fIsPaid').checked = Boolean(p.isPaid);
+        document.getElementById('fPaidDate').value = p.paidDate || new Date().toISOString().split('T')[0];
+        document.getElementById('fPaymentMethod').value = p.paymentMethod || 'Bonifico Bancario';
+        document.getElementById('fAutoDebit').checked = Boolean(p.autoDebit);
+        document.getElementById('fIban').value = p.iban || '';
+        document.getElementById('fCode').value = p.code || '';
+        document.getElementById('fCausale').value = p.causale || '';
+        document.getElementById('fNotes').value = p.notes || '';
+        document.getElementById('fBillUrl').value = p.billUrl || '';
+        document.getElementById('fReceiptUrl').value = p.receiptUrl || '';
+
+        if (p.billAttachment) {
+          state.tempAttachments.bill = { ...p.billAttachment };
+          updateAttachmentUI('bill');
+        }
+        if (p.receiptAttachment) {
+          state.tempAttachments.receipt = { ...p.receiptAttachment };
+          updateAttachmentUI('receipt');
+        }
+      } else {
+        document.getElementById('formModalTitle').textContent = 'Nuovo pagamento';
+        document.getElementById('entryId').value = '';
+        document.getElementById('fDueDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('fPaidDate').value = new Date().toISOString().split('T')[0];
+      }
+
+      togglePaidDateField();
+      modal.classList.remove('modal-hidden');
+      lucide.createIcons();
+    }
+
+    function closeFormModal() {
+      document.getElementById('formModal').classList.add('modal-hidden');
+    }
+
+    function togglePaidDateField() {
+      const isPaid = document.getElementById('fIsPaid').checked;
+      const wrapper = document.getElementById('paidDateWrapper');
+      wrapper.classList.toggle('hidden', !isPaid);
+      if (isPaid && !document.getElementById('fPaidDate').value) {
+        document.getElementById('fPaidDate').value = new Date().toISOString().split('T')[0];
+      }
+    }
+
+    // Lettura file PDF o Immagine e conversione per IndexedDB
+    function handleFileSelect(event, kind) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      // Limite prudenziale 15MB per fluidità browser
+      if (file.size > 15 * 1024 * 1024) {
+        showToast('Il file supera i 15 MB consentiti');
+        event.target.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        state.tempAttachments[kind] = {
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          dataUrl: e.target.result
+        };
+        updateAttachmentUI(kind);
+        showToast(`Allegato "${file.name}" pronto`);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearAttachment(kind) {
+      state.tempAttachments[kind] = null;
+      if (kind === 'bill') document.getElementById('fBillFile').value = '';
+      if (kind === 'receipt') document.getElementById('fReceiptFile').value = '';
+      updateAttachmentUI(kind);
+    }
+
+    function updateAttachmentUI(kind) {
+      const att = state.tempAttachments[kind];
+      const labelEl = document.getElementById(kind === 'bill' ? 'billFileName' : 'receiptFileName');
+      const removeBtn = document.getElementById(kind === 'bill' ? 'removeBillBtn' : 'removeReceiptBtn');
+
+      if (att) {
+        labelEl.textContent = att.name;
+        labelEl.classList.add('text-ink', 'font-medium');
+        removeBtn.classList.remove('hidden');
+      } else {
+        labelEl.textContent = 'Nessun file caricato';
+        labelEl.classList.remove('text-ink', 'font-medium');
+        removeBtn.classList.add('hidden');
+      }
+    }
+
+    async function handleFormSubmit(e) {
+      e.preventDefault();
+
+      const existingId = document.getElementById('entryId').value;
+      const isPaid = document.getElementById('fIsPaid').checked;
+      const dueDate = document.getElementById('fDueDate').value;
+
+      const paymentObj = {
+        id: existingId || 'pay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        title: document.getElementById('fTitle').value.trim(),
+        categoryId: document.getElementById('fCategory').value,
+        payee: document.getElementById('fPayee').value.trim(),
+        amount: parseFloat(document.getElementById('fAmount').value) || 0,
+        dueDate: dueDate,
+        recurrence: document.getElementById('fRecurrence').value,
+        isPaid: isPaid,
+        paidDate: isPaid ? (document.getElementById('fPaidDate').value || dueDate) : '',
+        paymentMethod: document.getElementById('fPaymentMethod').value,
+        autoDebit: document.getElementById('fAutoDebit').checked,
+        iban: document.getElementById('fIban').value.trim().toUpperCase(),
+        code: document.getElementById('fCode').value.trim(),
+        causale: document.getElementById('fCausale').value.trim(),
+        notes: document.getElementById('fNotes').value.trim(),
+        billUrl: document.getElementById('fBillUrl').value.trim(),
+        receiptUrl: document.getElementById('fReceiptUrl').value.trim(),
+        billAttachment: state.tempAttachments.bill,
+        receiptAttachment: state.tempAttachments.receipt,
+        updatedAt: Date.now(),
+        createdAt: existingId ? (state.payments.find(x => x.id === existingId)?.createdAt || Date.now()) : Date.now()
+      };
+
+      await dbPut('payments', paymentObj);
+
+      if (existingId) {
+        const idx = state.payments.findIndex(p => p.id === existingId);
+        if (idx !== -1) state.payments[idx] = paymentObj;
+        showToast('Pagamento aggiornato');
+      } else {
+        state.payments.push(paymentObj);
+        // Sposta vista sull'anno della spesa appena inserita se diverso
+        const insertedYear = parseInt(dueDate.split('-')[0], 10);
+        if (!isNaN(insertedYear)) state.selectedYear = insertedYear;
+        showToast('Nuovo pagamento salvato');
+      }
+
+      closeFormModal();
+      renderAll();
+      triggerAutoSync();
+    }
+
+    // ============================================================================
+    // DETTAGLIO SPESA & VISUALIZZAZIONE ALLEGATI (PDF / FOTO)
+    // ============================================================================
+    function openDetailModal(id) {
+      const p = state.payments.find(item => item.id === id);
+      if (!p) return;
+
+      const cat = getCategoryById(p.categoryId);
+      const catTone = TONE_CLASSES[cat.tone] || TONE_CLASSES.neutral;
+      const status = getPaymentStatusInfo(p);
+
+      // Collega azioni header modale
+      document.getElementById('detailDuplicateBtn').onclick = () => {
+        closeDetailModal();
+        duplicatePayment(p.id);
+      };
+      document.getElementById('detailEditBtn').onclick = () => {
+        closeDetailModal();
+        openFormModal(p.id);
+      };
+      document.getElementById('detailDeleteBtn').onclick = () => requestDeletePayment(p.id);
+
+      document.getElementById('detailCategoryBadge').innerHTML = `
+        <span class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full border ${catTone}">
+          <i data-lucide="${cat.icon || 'tag'}" class="w-3.5 h-3.5"></i>
+          ${escapeHTML(cat.name)}
+        </span>
+        <span class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full border ${status.badgeClass}">
+          ${status.label}
+        </span>
+      `;
+
+      const body = document.getElementById('detailBody');
+      body.innerHTML = `
+        <!-- Intestazione Importo e Titolo -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+          <div>
+            <h2 class="text-xl font-semibold text-ink">${escapeHTML(p.title)}</h2>
+            ${p.payee ? `<p class="text-sm text-slate mt-0.5">${escapeHTML(p.payee)}</p>` : ''}
+          </div>
+          <div class="text-2xl font-bold tracking-tight text-ink shrink-0">
+            ${formatCurrency(p.amount)}
+          </div>
+        </div>
+
+        <!-- Griglia Date e Metodo -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div class="bg-canvas p-3.5 rounded-2xl border border-border/70">
+            <span class="text-[11px] text-slate block">Data Scadenza</span>
+            <span class="text-sm font-semibold text-ink mt-0.5 block">${formatDateIT(p.dueDate)}</span>
+          </div>
+          <div class="bg-canvas p-3.5 rounded-2xl border border-border/70">
+            <span class="text-[11px] text-slate block">Data Pagamento</span>
+            <span class="text-sm font-semibold ${p.isPaid ? 'text-sage' : 'text-muted'} mt-0.5 block">
+              ${p.isPaid ? formatDateIT(p.paidDate) : 'Non ancora pagato'}
+            </span>
+          </div>
+          <div class="col-span-2 sm:col-span-1 bg-canvas p-3.5 rounded-2xl border border-border/70">
+            <span class="text-[11px] text-slate block">Modalità</span>
+            <span class="text-sm font-medium text-ink mt-0.5 block">
+              ${escapeHTML(p.paymentMethod || 'Standard')} ${p.autoDebit ? '(SDD)' : ''}
+            </span>
+          </div>
+        </div>
+
+        <!-- Coordinate Bancarie & Codici Copiabili -->
+        ${(p.iban || p.code || p.causale) ? `
+          <div class="space-y-2.5">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate">Dati per il pagamento</h4>
+            <div class="bg-canvas rounded-2xl border border-border divide-y divide-border">
+              ${p.iban ? `
+                <div class="p-3.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="text-[11px] text-slate block">IBAN</span>
+                    <span class="text-xs sm:text-sm font-mono font-medium text-ink break-all">${escapeHTML(p.iban)}</span>
+                  </div>
+                  <button onclick="copyText('${escapeAttr(p.iban)}', 'IBAN copiato')" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-border text-xs font-medium hover:bg-subtle transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copia
+                  </button>
+                </div>
+              ` : ''}
+              ${p.code ? `
+                <div class="p-3.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="text-[11px] text-slate block">Codice PagoPA / CBILL / Tributo</span>
+                    <span class="text-xs sm:text-sm font-mono font-medium text-ink break-all">${escapeHTML(p.code)}</span>
+                  </div>
+                  <button onclick="copyText('${escapeAttr(p.code)}', 'Codice copiato')" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-border text-xs font-medium hover:bg-subtle transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copia
+                  </button>
+                </div>
+              ` : ''}
+              ${p.causale ? `
+                <div class="p-3.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="text-[11px] text-slate block">Causale</span>
+                    <span class="text-xs sm:text-sm text-ink break-words">${escapeHTML(p.causale)}</span>
+                  </div>
+                  <button onclick="copyText('${escapeAttr(p.causale)}', 'Causale copiata')" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-border text-xs font-medium hover:bg-subtle transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copia
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Sezione Documenti Allegati & Link Cloud -->
+        <div class="space-y-2.5">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate">Documenti & Evidenze</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Card Bolletta -->
+            <div class="p-3.5 rounded-2xl border border-border bg-canvas space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-avio-soft text-avio flex items-center justify-center shrink-0">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs font-medium text-ink">Bolletta / Avviso</div>
+                    <div class="text-[11px] text-slate truncate">
+                      ${p.billAttachment ? escapeHTML(p.billAttachment.name) : (p.billUrl ? 'Link Cloud collegato' : 'Non allegata')}
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${p.billUrl ? `
+                    <a href="${escapeAttr(p.billUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-avio-soft text-avio border border-avio-border text-xs font-medium hover:opacity-85 transition">
+                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Link
+                    </a>
+                  ` : ''}
+                  ${p.billAttachment ? `
+                    <button onclick="openAttachmentPreview('${p.id}', 'bill')" class="px-3 py-1.5 rounded-xl bg-surface border border-border text-xs font-medium hover:bg-subtle transition">
+                      Apri PDF
+                    </button>
+                  ` : (!p.billUrl ? `
+                    <button onclick="closeDetailModal(); openFormModal('${p.id}')" class="text-xs text-avio hover:underline">
+                      Aggiungi
+                    </button>
+                  ` : '')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Card Ricevuta -->
+            <div class="p-3.5 rounded-2xl border border-border bg-canvas space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-sage-soft text-sage flex items-center justify-center shrink-0">
+                    <i data-lucide="receipt" class="w-4 h-4"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs font-medium text-ink">Evidenza Pagamento</div>
+                    <div class="text-[11px] text-slate truncate">
+                      ${p.receiptAttachment ? escapeHTML(p.receiptAttachment.name) : (p.receiptUrl ? 'Link Cloud collegato' : 'Non allegata')}
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${p.receiptUrl ? `
+                    <a href="${escapeAttr(p.receiptUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sage-soft text-sage border border-sage-border text-xs font-medium hover:opacity-85 transition">
+                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Link
+                    </a>
+                  ` : ''}
+                  ${p.receiptAttachment ? `
+                    <button onclick="openAttachmentPreview('${p.id}', 'receipt')" class="px-3 py-1.5 rounded-xl bg-surface border border-border text-xs font-medium hover:bg-subtle transition">
+                      Apri PDF
+                    </button>
+                  ` : (!p.receiptUrl ? `
+                    <button onclick="closeDetailModal(); openFormModal('${p.id}')" class="text-xs text-sage hover:underline">
+                      Aggiungi
+                    </button>
+                  ` : '')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Note -->
+        ${p.notes ? `
+          <div class="bg-canvas p-3.5 rounded-2xl border border-border/70">
+            <span class="text-[11px] font-medium text-slate block mb-1">Note</span>
+            <p class="text-xs sm:text-sm text-ink whitespace-pre-line">${escapeHTML(p.notes)}</p>
+          </div>
+        ` : ''}
+
+        <!-- Azione rapida stato in basso -->
+        <div class="pt-2 flex items-center justify-between gap-3">
+          <button onclick="duplicatePayment('${p.id}'); closeDetailModal();" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-subtle text-ink text-xs sm:text-sm font-medium hover:bg-zinc-200/70 transition">
+            <i data-lucide="copy-plus" class="w-4 h-4"></i>
+            Duplica per prossima scadenza
+          </button>
+
+          <button onclick="togglePaymentPaid('${p.id}'); openDetailModal('${p.id}');" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition ${
+            p.isPaid 
+              ? 'bg-amber-soft text-amber border border-amber-border' 
+              : 'bg-sage text-white shadow-xs'
+          }">
+            <i data-lucide="${p.isPaid ? 'rotate-ccw' : 'check'}" class="w-4 h-4"></i>
+            ${p.isPaid ? 'Segna come da pagare' : 'Segna come pagato'}
+          </button>
+        </div>
+      `;
+
+      document.getElementById('detailModal').classList.remove('modal-hidden');
+      lucide.createIcons();
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('modal-hidden');
+    }
+
+    // Visualizzatore integrato PDF / Immagine (con download on-demand da GitHub se presente solo repoPath)
+    async function openAttachmentPreview(paymentId, kind) {
+      const p = state.payments.find(x => x.id === paymentId);
+      if (!p) return;
+      const att = kind === 'bill' ? p.billAttachment : p.receiptAttachment;
+      if (!att) return;
+
+      // Se su un secondo dispositivo il file non è ancora in cache locale ma ha repoPath su GitHub, lo scarica al volo
+      if (!att.dataUrl && att.repoPath && isGithubConfigured()) {
+        try {
+          showToast('Scaricamento documento dal repository privato...');
+          const base64Content = await githubDownloadBinaryFile(att.repoPath);
+          att.dataUrl = `data:${att.type || 'application/pdf'};base64,${base64Content}`;
+          await dbPut('payments', p);
+        } catch (err) {
+          showToast('Impossibile scaricare il file da GitHub');
+          return;
+        }
+      }
+
+      if (!att.dataUrl) {
+        showToast('Documento disponibile solo sul dispositivo originale (attiva sync allegati per condividerlo)');
+        return;
+      }
+
+      document.getElementById('previewTitle').textContent = att.name;
+      const dlBtn = document.getElementById('previewDownloadBtn');
+      dlBtn.href = att.dataUrl;
+      dlBtn.download = att.name;
+
+      const content = document.getElementById('previewContent');
+      if (att.type === 'application/pdf' || att.name.toLowerCase().endsWith('.pdf')) {
+        content.innerHTML = `<iframe src="${att.dataUrl}" class="w-full h-full rounded-xl border-0 bg-white"></iframe>`;
+      } else {
+        content.innerHTML = `<img src="${att.dataUrl}" alt="${escapeAttr(att.name)}" class="max-w-full max-h-full object-contain rounded-xl shadow-sm" />`;
+      }
+
+      document.getElementById('previewModal').classList.remove('modal-hidden');
+      lucide.createIcons();
+    }
+
+    function closePreviewModal() {
+      document.getElementById('previewModal').classList.add('modal-hidden');
+      document.getElementById('previewContent').innerHTML = '';
+    }
+
+    // ============================================================================
+    // GESTIONE CATEGORIE PERSONALIZZATE
+    // ============================================================================
+    function openCategoryModal() {
+      renderCategoriesManageList();
+      document.getElementById('categoryModal').classList.remove('modal-hidden');
+      lucide.createIcons();
+    }
+
+    function closeCategoryModal() {
+      document.getElementById('categoryModal').classList.add('modal-hidden');
+    }
+
+    function renderCategoriesManageList() {
+      const container = document.getElementById('categoriesManageList');
+      container.innerHTML = state.categories.map(cat => {
+        const toneCls = TONE_CLASSES[cat.tone] || TONE_CLASSES.neutral;
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-2xl bg-canvas border border-border">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-xl border flex items-center justify-center ${toneCls}">
+                <i data-lucide="${cat.icon || 'tag'}" class="w-4 h-4"></i>
+              </span>
+              <span class="text-sm font-medium text-ink">${escapeHTML(cat.name)}</span>
+            </div>
+            ${cat.system ? `
+              <span class="text-[11px] text-muted px-2">Predefinita</span>
+            ` : `
+              <button onclick="deleteCustomCategory('${cat.id}')" class="p-1.5 rounded-lg text-slate hover:text-terra hover:bg-terra-soft transition" title="Elimina categoria">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            `}
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    async function handleAddCategory(e) {
+      e.preventDefault();
+      const nameInput = document.getElementById('newCatName');
+      const toneSelect = document.getElementById('newCatTone');
+      const name = nameInput.value.trim();
+      if (!name) return;
+
+      const newCat = {
+        id: 'cat-' + Date.now(),
+        name: name,
+        icon: 'bookmark',
+        tone: toneSelect.value,
+        system: false
+      };
+
+      await dbPut('categories', newCat);
+      state.categories.push(newCat);
+      nameInput.value = '';
+
+      renderCategoriesManageList();
+      renderCategoryFilterBar();
+      lucide.createIcons();
+      showToast(`Categoria "${name}" aggiunta`);
+    }
+
+    async function deleteCustomCategory(id) {
+      await dbDelete('categories', id);
+      state.categories = state.categories.filter(c => c.id !== id);
+      if (state.categoryFilter === id) state.categoryFilter = 'all';
+      renderCategoriesManageList();
+      renderAll();
+      showToast('Categoria rimossa');
+    }
+
+    // ============================================================================
+    // FILTRI UI
+    // ============================================================================
+    function setStatusFilter(status) {
+      state.statusFilter = status;
+      document.querySelectorAll('.status-pill').forEach(btn => {
+        const isSelected = btn.dataset.status === status;
+        btn.className = `status-pill flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition ${
+          isSelected ? 'bg-surface text-ink shadow-xs font-semibold' : 'text-slate hover:text-ink'
+        }`;
+      });
+      renderPaymentsList();
+    }
+
+    function setCategoryFilter(catId) {
+      state.categoryFilter = catId;
+      renderCategoryFilterBar();
+      renderPaymentsList();
+      lucide.createIcons();
+    }
+
+    function clearSearch() {
+      state.searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      renderPaymentsList();
+    }
+
+    function resetAllFilters() {
+      clearSearch();
+      setStatusFilter('all');
+      setCategoryFilter('all');
+    }
+
+    // ============================================================================
+    // BACKUP, RIPRISTINO & RESET DATI
+    // ============================================================================
+    function openBackupModal() {
+      document.getElementById('backupModal').classList.remove('modal-hidden');
+      lucide.createIcons();
+    }
+
+    function closeBackupModal() {
+      document.getElementById('backupModal').classList.add('modal-hidden');
+    }
+
+    function exportBackupJSON() {
+      const payload = {
+        app: 'ScadenzarioItaliano',
+        exportedAt: new Date().toISOString(),
+        categories: state.categories,
+        payments: state.payments
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `scadenzario-backup-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Backup esportato con successo');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed.payments)) throw new Error('Formato non valido');
+
+          if (Array.isArray(parsed.categories)) {
+            await dbClear('categories');
+            for (const c of parsed.categories) await dbPut('categories', c);
+            state.categories = parsed.categories;
+          }
+
+          await dbClear('payments');
+          for (const p of parsed.payments) await dbPut('payments', p);
+          state.payments = parsed.payments;
+
+          closeBackupModal();
+          renderAll();
+          showToast(`Ripristinate ${parsed.payments.length} voci dal backup`);
+        } catch (err) {
+          showToast('File di backup non valido o danneggiato');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    async function loadSampleData() {
+      const samples = generateSamplePayments();
+      for (const s of samples) {
+        await dbPut('payments', s);
+      }
+      state.payments = await dbGetAll('payments');
+      state.selectedYear = new Date().getFullYear();
+      closeBackupModal();
+      renderAll();
+      showToast('Esempi dimostrativi caricati');
+    }
+
+    function confirmClearAllData() {
+      openConfirmDialog(
+        'Svuota archivio',
+        'Questa azione eliminerà tutti i pagamenti e gli allegati salvati nel browser. Assicurati di aver esportato un backup se necessario.',
+        async () => {
+          await dbClear('payments');
+          await dbPut('meta', { key: 'initialized', value: true });
+          state.payments = [];
+          closeConfirmDialog();
+          closeBackupModal();
+          renderAll();
+          showToast('Archivio svuotato');
+        }
+      );
+    }
+
+    // ============================================================================
+    // UTILITY: CLIPBOARD, DIALOG CONFERMA, TOAST, ESCAPING
+    // ============================================================================
+    function copyText(text, successMsg = 'Copiato negli appunti') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (err) {
+        showToast('Impossibile copiare automaticamente');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function openConfirmDialog(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      const btn = document.getElementById('confirmProceedBtn');
+      btn.onclick = () => {
+        onConfirm();
+        closeConfirmDialog();
+      };
+      document.getElementById('confirmDialog').classList.remove('modal-hidden');
+    }
+
+    function closeConfirmDialog() {
+      document.getElementById('confirmDialog').classList.add('modal-hidden');
+    }
+
+    let toastTimeout = null;
+    function showToast(message) {
+      const container = document.getElementById('toastContainer');
+      container.innerHTML = `
+        <div class="toast-enter bg-ink text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-float flex items-center gap-2 whitespace-nowrap">
+          <span class="w-1.5 h-1.5 rounded-full bg-sage"></span>
+          <span>${escapeHTML(message)}</span>
+        </div>
+      `;
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        container.innerHTML = '';
+      }, 3000);
+    }
+
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      if (!str) return '';
+      return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // ============================================================================
+    // SINCRONIZZAZIONE CIFRATA SU GITHUB (AES-GCM 256-BIT + PBKDF2)
+    // ============================================================================
+    function isGithubConfigured() {
+      const c = state.githubConfig;
+      return Boolean(c.repo && c.token && c.password);
+    }
+
+    function openGithubModal() {
+      const c = state.githubConfig;
+      document.getElementById('ghRepo').value = c.repo || '';
+      document.getElementById('ghFilePath').value = c.filePath || 'scadenzario.enc.json';
+      document.getElementById('ghToken').value = c.token || '';
+      document.getElementById('ghPassword').value = c.password || '';
+      document.getElementById('ghSyncAttachments').checked = Boolean(c.syncAttachments);
+      updateGithubStatusUI();
+      document.getElementById('githubModal').classList.remove('modal-hidden');
+      lucide.createIcons();
+    }
+
+    function closeGithubModal() {
+      document.getElementById('githubModal').classList.add('modal-hidden');
+    }
+
+    function toggleInputVisibility(inputId) {
+      const el = document.getElementById(inputId);
+      el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
+    function updateGithubStatusUI() {
+      const dotHeader = document.getElementById('ghStatusDot');
+      const dotModal = document.getElementById('ghModalStatusDot');
+      const txtModal = document.getElementById('ghModalStatusText');
+      const lastSyncEl = document.getElementById('ghModalLastSync');
+
+      if (!dotHeader) return;
+
+      if (state.isSyncing) {
+        dotHeader.className = 'w-2 h-2 rounded-full bg-amber animate-pulse';
+        if (dotModal) dotModal.className = 'w-2.5 h-2.5 rounded-full bg-amber animate-pulse shrink-0';
+        if (txtModal) txtModal.textContent = 'Sincronizzazione in corso...';
+        return;
+      }
+
+      if (isGithubConfigured()) {
+        dotHeader.className = 'w-2 h-2 rounded-full bg-sage';
+        if (dotModal) dotModal.className = 'w-2.5 h-2.5 rounded-full bg-sage shrink-0';
+        if (txtModal) txtModal.textContent = `Connesso a ${state.githubConfig.repo}`;
+        if (lastSyncEl) {
+          lastSyncEl.textContent = state.githubConfig.lastSync
+            ? `Ultimo sync: ${new Date(state.githubConfig.lastSync).toLocaleString('it-IT')}`
+            : 'Pronto per la prima sincronizzazione';
+        }
+      } else {
+        dotHeader.className = 'w-2 h-2 rounded-full bg-zinc-300';
+        if (dotModal) dotModal.className = 'w-2.5 h-2.5 rounded-full bg-zinc-300 shrink-0';
+        if (txtModal) txtModal.textContent = 'Non configurato (solo archivio locale)';
+        if (lastSyncEl) lastSyncEl.textContent = 'Configura un repo privato GitHub per sincronizzare';
+      }
+    }
+
+    async function saveGithubConfig(e) {
+      e.preventDefault();
+      state.githubConfig = {
+        ...state.githubConfig,
+        repo: document.getElementById('ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''),
+        filePath: document.getElementById('ghFilePath').value.trim() || 'scadenzario.enc.json',
+        token: document.getElementById('ghToken').value.trim(),
+        password: document.getElementById('ghPassword').value,
+        syncAttachments: document.getElementById('ghSyncAttachments').checked
+      };
+      await dbPut('meta', { key: 'githubConfig', value: state.githubConfig });
+      updateGithubStatusUI();
+      showToast('Configurazione GitHub salvata');
+      syncWithGithub('smart');
+    }
+
+    async function disconnectGithub() {
+      state.githubConfig = {
+        repo: '',
+        filePath: 'scadenzario.enc.json',
+        token: '',
+        password: '',
+        syncAttachments: false,
+        lastSync: null
+      };
+      await dbPut('meta', { key: 'githubConfig', value: state.githubConfig });
+      openGithubModal();
+      updateGithubStatusUI();
+      showToast('Credenziali GitHub rimosse da questo dispositivo');
+    }
+
+    // Crittografia client-side Web Crypto API (PBKDF2 -> AES-GCM 256-bit)
+    async function deriveAesKey(password, saltBytes) {
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw',
+        enc.encode(password),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveKey']
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: 'PBKDF2',
+          salt: saltBytes,
+          iterations: 150000,
+          hash: 'SHA-256'
+        },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function encryptPayload(plainObj, password) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveAesKey(password, salt);
+      const encoded = new TextEncoder().encode(JSON.stringify(plainObj));
+      const cipherBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+
+      return {
+        v: 1,
+        alg: 'AES-256-GCM',
+        kdf: 'PBKDF2-SHA256-150k',
+        salt: arrayBufferToBase64(salt),
+        iv: arrayBufferToBase64(iv),
+        ciphertext: arrayBufferToBase64(cipherBuffer),
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    async function decryptPayload(encryptedEnvelope, password) {
+      const salt = base64ToUint8Array(encryptedEnvelope.salt);
+      const iv = base64ToUint8Array(encryptedEnvelope.iv);
+      const ciphertext = base64ToUint8Array(encryptedEnvelope.ciphertext);
+      const key = await deriveAesKey(password, salt);
+      const plainBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+      const decoded = new TextDecoder().decode(plainBuffer);
+      return JSON.parse(decoded);
+    }
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary);
+    }
+
+    function base64ToUint8Array(b64) {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function utf8ToBase64(str) {
+      return arrayBufferToBase64(new TextEncoder().encode(str));
+    }
+
+    function base64ToUtf8(b64) {
+      return new TextDecoder().decode(base64ToUint8Array(b64.replace(/\s/g, '')));
+    }
+
+    // Chiamate REST API GitHub Contents
+    async function githubGetFile(path) {
+      const { repo, token } = state.githubConfig;
+      const url = `https://api.github.com/repos/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}`;
+      const res = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json'
+        },
+        cache: 'no-store'
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || `Errore HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+
+    async function githubPutFile(path, base64Content, commitMsg, sha = null) {
+      const { repo, token } = state.githubConfig;
+      const url = `https://api.github.com/repos/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}`;
+      const body = {
+        message: commitMsg,
+        content: base64Content
+      };
+      if (sha) body.sha = sha;
+
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || `Errore salvataggio GitHub (${res.status})`);
+      }
+      return res.json();
+    }
+
+    async function githubDownloadBinaryFile(path) {
+      const fileData = await githubGetFile(path);
+      if (!fileData || !fileData.content) throw new Error('File non trovato su GitHub');
+      return fileData.content.replace(/\s/g, '');
+    }
+
+    // Prepara i pagamenti per il JSON su GitHub (caricando opzionalmente i PDF in /allegati/)
+    async function preparePaymentsForCloud(payments) {
+      const result = [];
+      for (const p of payments) {
+        const clone = JSON.parse(JSON.stringify(p));
+
+        for (const kind of ['billAttachment', 'receiptAttachment']) {
+          const att = clone[kind];
+          if (!att) continue;
+
+          if (state.githubConfig.syncAttachments && att.dataUrl && !att.repoPath) {
+            const safeName = att.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+            const repoPath = `allegati/${p.id}_${kind === 'billAttachment' ? 'bolletta' : 'ricevuta'}_${safeName}`;
+            const rawB64 = att.dataUrl.split(',')[1];
+            const existing = await githubGetFile(repoPath);
+            await githubPutFile(repoPath, rawB64, `Allegato ${safeName}`, existing ? existing.sha : null);
+            att.repoPath = repoPath;
+            // Aggiorna anche il riferimento locale
+            if (p[kind]) p[kind].repoPath = repoPath;
+            await dbPut('payments', p);
+          }
+
+          // Nel JSON manteniamo solo i metadati + repoPath (non il blob pesante)
+          delete att.dataUrl;
+        }
+
+        result.push(clone);
+      }
+      return result;
+    }
+
+    // Motore Sync: 'smart' (merge bidirezionale), 'push' (sovrascrive cloud), 'pull' (scarica da cloud)
+    async function syncWithGithub(mode = 'smart', silent = false) {
+      if (!isGithubConfigured()) {
+        if (!silent) showToast('Configura prima repository, token e password');
+        return;
+      }
+      if (state.isSyncing) return;
+
+      state.isSyncing = true;
+      updateGithubStatusUI();
+
+      try {
+        const filePath = state.githubConfig.filePath || 'scadenzario.enc.json';
+        const remoteFile = await githubGetFile(filePath);
+        const deletedIds = (await dbGetMeta('deletedIds')) || [];
+
+        let remoteData = null;
+        if (remoteFile && remoteFile.content) {
+          const envelope = JSON.parse(base64ToUtf8(remoteFile.content));
+          try {
+            remoteData = await decryptPayload(envelope, state.githubConfig.password);
+          } catch (decErr) {
+            throw new Error('Password Master errata: impossibile decifrare il file remoto');
+          }
+        }
+
+        if (mode === 'pull') {
+          if (!remoteData) {
+            throw new Error('Nessun file cifrato trovato sul repository');
+          }
+          await applyMergedData(remoteData.payments || [], remoteData.categories || []);
+        } else if (mode === 'push') {
+          const cleanPayments = await preparePaymentsForCloud(state.payments);
+          const payload = {
+            categories: state.categories,
+            payments: cleanPayments,
+            deletedIds
+          };
+          const encrypted = await encryptPayload(payload, state.githubConfig.password);
+          await githubPutFile(
+            filePath,
+            utf8ToBase64(JSON.stringify(encrypted, null, 2)),
+            `Aggiornamento scadenzario (${new Date().toLocaleDateString('it-IT')})`,
+            remoteFile ? remoteFile.sha : null
+          );
+        } else {
+          // SMART MERGE: unisce locale e remoto basandosi su updatedAt ed eliminazioni
+          const remoteDeleted = new Set([...deletedIds, ...((remoteData && remoteData.deletedIds) || [])]);
+          const mergedMap = new Map();
+
+          if (remoteData && Array.isArray(remoteData.payments)) {
+            for (const rp of remoteData.payments) {
+              if (!remoteDeleted.has(rp.id)) mergedMap.set(rp.id, rp);
+            }
+          }
+
+          for (const lp of state.payments) {
+            if (remoteDeleted.has(lp.id)) continue;
+            const existing = mergedMap.get(lp.id);
+            if (!existing || (lp.updatedAt || lp.createdAt || 0) >= (existing.updatedAt || existing.createdAt || 0)) {
+              // Preserva eventuali dataUrl locali se il record remoto ha solo metadati
+              if (existing) {
+                if (lp.billAttachment?.dataUrl && existing.billAttachment) {
+                  lp.billAttachment.repoPath = lp.billAttachment.repoPath || existing.billAttachment.repoPath;
+                }
+                if (lp.receiptAttachment?.dataUrl && existing.receiptAttachment) {
+                  lp.receiptAttachment.repoPath = lp.receiptAttachment.repoPath || existing.receiptAttachment.repoPath;
+                }
+              }
+              mergedMap.set(lp.id, lp);
+            }
+          }
+
+          // Unisci categorie
+          const catMap = new Map();
+          ((remoteData && remoteData.categories) || []).forEach(c => catMap.set(c.id, c));
+          state.categories.forEach(c => catMap.set(c.id, c));
+
+          const mergedPayments = Array.from(mergedMap.values());
+          const mergedCategories = Array.from(catMap.values());
+
+          await applyMergedData(mergedPayments, mergedCategories);
+
+          const cleanPayments = await preparePaymentsForCloud(mergedPayments);
+          const payload = {
+            categories: mergedCategories,
+            payments: cleanPayments,
+            deletedIds: Array.from(remoteDeleted)
+          };
+          const encrypted = await encryptPayload(payload, state.githubConfig.password);
+          await githubPutFile(
+            filePath,
+            utf8ToBase64(JSON.stringify(encrypted, null, 2)),
+            `Sync scadenzario (${new Date().toLocaleDateString('it-IT')})`,
+            remoteFile ? remoteFile.sha : null
+          );
+        }
+
+        state.githubConfig.lastSync = Date.now();
+        await dbPut('meta', { key: 'githubConfig', value: state.githubConfig });
+        renderAll();
+        if (!silent) showToast('Sincronizzazione cifrata completata');
+      } catch (err) {
+        console.error('Errore sync GitHub:', err);
+        if (!silent) showToast(err.message || 'Errore durante la sincronizzazione');
+      } finally {
+        state.isSyncing = false;
+        updateGithubStatusUI();
+      }
+    }
+
+    async function applyMergedData(mergedPayments, mergedCategories) {
+      if (mergedCategories.length > 0) {
+        await dbClear('categories');
+        for (const c of mergedCategories) await dbPut('categories', c);
+        state.categories = mergedCategories;
+      }
+
+      // Mantiene eventuali dataUrl già presenti in locale su IndexedDB
+      const localById = new Map(state.payments.map(p => [p.id, p]));
+      await dbClear('payments');
+      for (const p of mergedPayments) {
+        const localCopy = localById.get(p.id);
+        if (localCopy) {
+          if (p.billAttachment && !p.billAttachment.dataUrl && localCopy.billAttachment?.dataUrl) {
+            p.billAttachment.dataUrl = localCopy.billAttachment.dataUrl;
+          }
+          if (p.receiptAttachment && !p.receiptAttachment.dataUrl && localCopy.receiptAttachment?.dataUrl) {
+            p.receiptAttachment.dataUrl = localCopy.receiptAttachment.dataUrl;
+          }
+        }
+        await dbPut('payments', p);
+      }
+      state.payments = mergedPayments;
+    }
+
+    let autoSyncTimer = null;
+    function triggerAutoSync() {
+      if (!isGithubConfigured()) return;
+      clearTimeout(autoSyncTimer);
+      autoSyncTimer = setTimeout(() => {
+        syncWithGithub('smart', true);
+      }, 1200);
+    }
+
+    // Avvio al caricamento pagina
+    window.addEventListener('DOMContentLoaded', bootApp);
+  </script>
+</body>
+</html>

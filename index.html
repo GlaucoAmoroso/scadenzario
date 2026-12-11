@@ -157,17 +157,17 @@
       </div>
 
       <!-- Controlli Destra: Selettore Anno + Sync GitHub + Backup + Categorie + Nuova Spesa -->
-      <div class="flex items-center gap-1.5 sm:gap-2.5">
+      <div class="flex items-center gap-1 sm:gap-2.5 shrink-0">
         <!-- Selettore Anno Solare -->
-        <div class="relative flex items-center bg-subtle rounded-xl px-2.5 py-1.5 border border-transparent hover:border-border transition">
-          <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate mr-1.5"></i>
-          <select id="yearFilter" aria-label="Anno di riferimento" class="bg-transparent text-xs sm:text-sm font-medium text-ink focus:outline-none cursor-pointer pr-1">
+        <div class="relative flex items-center bg-subtle rounded-xl px-2 sm:px-2.5 py-1.5 border border-transparent hover:border-border transition">
+          <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate mr-1 sm:mr-1.5 shrink-0"></i>
+          <select id="yearFilter" aria-label="Anno di riferimento" class="bg-transparent text-xs sm:text-sm font-medium text-ink focus:outline-none cursor-pointer pr-0.5 sm:pr-1">
             <!-- Popolato via JS -->
           </select>
         </div>
 
         <!-- Bottone Sync GitHub Cifrato -->
-        <button onclick="openGithubModal()" title="Sync & Sicurezza GitHub (AES-256)" class="relative inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-surface border border-border text-slate hover:text-ink hover:bg-subtle transition">
+        <button onclick="openGithubModal()" title="Sync & Sicurezza GitHub (AES-256)" class="relative inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-2 rounded-xl bg-surface border border-border text-slate hover:text-ink hover:bg-subtle transition">
           <i data-lucide="cloud" class="w-4 h-4"></i>
           <span class="hidden lg:inline text-xs font-medium">Sync</span>
           <span id="ghStatusDot" class="w-2 h-2 rounded-full bg-zinc-300"></span>
@@ -1178,17 +1178,8 @@
         }
         state.categories = cats;
 
-        // Carica pagamenti; al primissimo avvio inserisce esempi realistici
-        let payments = await dbGetAll('payments');
-        const initialized = await dbGetMeta('initialized');
-        if (payments.length === 0 && !initialized) {
-          const samples = generateSamplePayments();
-          for (const p of samples) {
-            await dbPut('payments', p);
-          }
-          await dbPut('meta', { key: 'initialized', value: true });
-          payments = samples;
-        }
+        // Carica pagamenti (parte pulito senza dati finti)
+        const payments = await dbGetAll('payments');
         state.payments = payments;
 
         // Carica eventuale configurazione GitHub salvata localmente
@@ -1350,10 +1341,11 @@
         if (p.paidDate) yearsSet.add(parseInt(p.paidDate.split('-')[0], 10));
       });
 
+      const isMobile = window.innerWidth < 640;
       const sortedYears = Array.from(yearsSet).sort((a, b) => b - a);
       const select = document.getElementById('yearFilter');
       select.innerHTML = sortedYears.map(y => 
-        `<option value="${y}" ${y === state.selectedYear ? 'selected' : ''}>Anno ${y}</option>`
+        `<option value="${y}" ${y === state.selectedYear ? 'selected' : ''}>${isMobile ? y : 'Anno ' + y}</option>`
       ).join('');
     }
 
@@ -2513,6 +2505,7 @@
 
     async function saveGithubConfig(e) {
       e.preventDefault();
+      const wasConfigured = isGithubConfigured();
       state.githubConfig = {
         ...state.githubConfig,
         repo: document.getElementById('ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, ''),
@@ -2524,7 +2517,9 @@
       await dbPut('meta', { key: 'githubConfig', value: state.githubConfig });
       updateGithubStatusUI();
       showToast('Configurazione GitHub salvata');
-      syncWithGithub('smart');
+      // Se è la prima configurazione su un dispositivo vuoto, scarica direttamente dal repo (pull)
+      const initialMode = (!wasConfigured && state.payments.length === 0) ? 'pull' : 'smart';
+      syncWithGithub(initialMode);
     }
 
     async function disconnectGithub() {

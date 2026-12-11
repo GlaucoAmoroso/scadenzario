@@ -103,6 +103,10 @@
     .modal-panel {
       transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
     }
+    .modal-hidden {
+      pointer-events: none;
+      visibility: hidden;
+    }
     .modal-hidden .modal-backdrop {
       opacity: 0;
       pointer-events: none;
@@ -1326,7 +1330,13 @@
       renderDashboardSummary();
       renderCategoryFilterBar();
       renderPaymentsList();
-      lucide.createIcons();
+      safeCreateIcons();
+    }
+
+    function safeCreateIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
     }
 
     function populateYearSelector() {
@@ -1507,7 +1517,7 @@
       if (filtered.length === 0) {
         listEl.innerHTML = '';
         emptyEl.classList.remove('hidden');
-        lucide.createIcons();
+        safeCreateIcons();
         return;
       }
 
@@ -1645,7 +1655,7 @@
         `;
       }).join('');
 
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     // ============================================================================
@@ -1804,7 +1814,7 @@
 
       togglePaidDateField();
       modal.classList.remove('modal-hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeFormModal() {
@@ -2125,7 +2135,7 @@
       `;
 
       document.getElementById('detailModal').classList.remove('modal-hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeDetailModal() {
@@ -2170,7 +2180,7 @@
       }
 
       document.getElementById('previewModal').classList.remove('modal-hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closePreviewModal() {
@@ -2184,7 +2194,7 @@
     function openCategoryModal() {
       renderCategoriesManageList();
       document.getElementById('categoryModal').classList.remove('modal-hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeCategoryModal() {
@@ -2213,7 +2223,7 @@
           </div>
         `;
       }).join('');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     async function handleAddCategory(e) {
@@ -2237,7 +2247,7 @@
 
       renderCategoriesManageList();
       renderCategoryFilterBar();
-      lucide.createIcons();
+      safeCreateIcons();
       showToast(`Categoria "${name}" aggiunta`);
     }
 
@@ -2268,7 +2278,7 @@
       state.categoryFilter = catId;
       renderCategoryFilterBar();
       renderPaymentsList();
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function clearSearch() {
@@ -2289,7 +2299,7 @@
     // ============================================================================
     function openBackupModal() {
       document.getElementById('backupModal').classList.remove('modal-hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeBackupModal() {
@@ -2455,7 +2465,7 @@
       document.getElementById('ghSyncAttachments').checked = Boolean(c.syncAttachments);
       updateGithubStatusUI();
       document.getElementById('githubModal').classList.remove('modal-hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeGithubModal() {

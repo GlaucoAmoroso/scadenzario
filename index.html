@@ -685,10 +685,22 @@
 
         <label class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-canvas hover:bg-subtle border border-border transition cursor-pointer">
           <div class="flex items-center gap-3">
+            <i data-lucide="file-plus-2" class="w-5 h-5 text-sage"></i>
+            <div>
+              <div class="text-sm font-medium text-ink">Importa e Unisci (.json)</div>
+              <div class="text-xs text-slate">Aggiunge nuove voci senza cancellare quelle esistenti</div>
+            </div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-muted"></i>
+          <input type="file" accept=".json" onchange="importMergeBackupJSON(event)" class="hidden" />
+        </label>
+
+        <label class="w-full flex items-center justify-between p-3.5 rounded-2xl bg-canvas hover:bg-subtle border border-border transition cursor-pointer">
+          <div class="flex items-center gap-3">
             <i data-lucide="upload-cloud" class="w-5 h-5 text-avio"></i>
             <div>
-              <div class="text-sm font-medium text-ink">Importa da Backup (.json)</div>
-              <div class="text-xs text-slate">Ripristina i dati da un file salvato</div>
+              <div class="text-sm font-medium text-ink">Sostituisci da Backup (.json)</div>
+              <div class="text-xs text-slate">Sovrascrive l'archivio attuale con il file selezionato</div>
             </div>
           </div>
           <i data-lucide="chevron-right" class="w-4 h-4 text-muted"></i>
@@ -2342,9 +2354,83 @@
 
           closeBackupModal();
           renderAll();
+          triggerAutoSync();
           showToast(`Ripristinate ${parsed.payments.length} voci dal backup`);
         } catch (err) {
           showToast('File di backup non valido o danneggiato');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function importMergeBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const incomingPayments = Array.isArray(parsed) ? parsed : parsed.payments;
+          if (!Array.isArray(incomingPayments)) throw new Error('Formato non valido');
+
+          if (Array.isArray(parsed.categories)) {
+            const existingCatIds = new Set(state.categories.map(c => c.id));
+            for (const c of parsed.categories) {
+              if (!existingCatIds.has(c.id)) {
+                await dbPut('categories', c);
+                state.categories.push(c);
+              }
+            }
+          }
+
+          let addedCount = 0;
+          let updatedCount = 0;
+          const now = Date.now();
+
+          for (const rawItem of incomingPayments) {
+            const item = {
+              id: rawItem.id || ('pay-' + now + '-' + Math.random().toString(36).slice(2, 6)),
+              title: rawItem.title || 'Pagamento importato',
+              categoryId: rawItem.categoryId || 'altro',
+              payee: rawItem.payee || '',
+              amount: parseFloat(rawItem.amount) || 0,
+              dueDate: rawItem.dueDate || new Date().toISOString().split('T')[0],
+              recurrence: rawItem.recurrence || 'none',
+              isPaid: Boolean(rawItem.isPaid),
+              paidDate: rawItem.isPaid ? (rawItem.paidDate || rawItem.dueDate || '') : '',
+              paymentMethod: rawItem.paymentMethod || 'Bonifico Bancario',
+              autoDebit: Boolean(rawItem.autoDebit),
+              iban: (rawItem.iban || '').toUpperCase(),
+              code: rawItem.code || '',
+              causale: rawItem.causale || '',
+              notes: rawItem.notes || '',
+              billUrl: rawItem.billUrl || '',
+              receiptUrl: rawItem.receiptUrl || '',
+              billAttachment: rawItem.billAttachment || null,
+              receiptAttachment: rawItem.receiptAttachment || null,
+              updatedAt: now,
+              createdAt: rawItem.createdAt || now
+            };
+
+            const existingIdx = state.payments.findIndex(p => p.id === item.id);
+            await dbPut('payments', item);
+            if (existingIdx !== -1) {
+              state.payments[existingIdx] = item;
+              updatedCount++;
+            } else {
+              state.payments.push(item);
+              addedCount++;
+            }
+          }
+
+          closeBackupModal();
+          renderAll();
+          triggerAutoSync();
+          showToast(`Importate ${addedCount} nuove voci${updatedCount > 0 ? ` (${updatedCount} aggiornate)` : ''}`);
+        } catch (err) {
+          showToast('File JSON non valido');
         }
         event.target.value = '';
       };

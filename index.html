@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-title" content="Scadenzario" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#F6F6F7" />
+  <link id="dynamicManifest" rel="manifest" />
+  <link id="dynamicAppleIcon" rel="apple-touch-icon" />
   <title>Scadenzario — Gestione Pagamenti & Ricevute</title>
   
   <!-- Tailwind CSS -->
@@ -2845,7 +2847,98 @@
     }
 
     // Avvio al caricamento pagina
-    window.addEventListener('DOMContentLoaded', bootApp);
+    window.addEventListener('DOMContentLoaded', () => {
+      initPwaManifestAndIcons();
+      bootApp();
+    });
+
+    // ============================================================================
+    // SUPPORTO INSTALLAZIONE PWA (MANIFEST DINAMICO + ICONA + SERVICE WORKER)
+    // ============================================================================
+    function initPwaManifestAndIcons() {
+      try {
+        // 1. Genera icona PNG 512x512 tramite Canvas (richiesta da Chrome/Samsung Browser)
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        // Sfondo scuro stondato
+        ctx.fillStyle = '#18181B';
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 512, 512, 112);
+        ctx.fill();
+
+        // Disegna icona "layers" stilizzata al centro
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 26;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Livello superiore
+        ctx.beginPath();
+        ctx.moveTo(256, 130);
+        ctx.lineTo(386, 195);
+        ctx.lineTo(256, 260);
+        ctx.lineTo(126, 195);
+        ctx.closePath();
+        ctx.stroke();
+
+        // Livello centrale
+        ctx.beginPath();
+        ctx.moveTo(126, 260);
+        ctx.lineTo(256, 325);
+        ctx.lineTo(386, 260);
+        ctx.stroke();
+
+        // Livello inferiore
+        ctx.beginPath();
+        ctx.moveTo(126, 325);
+        ctx.lineTo(256, 390);
+        ctx.lineTo(386, 325);
+        ctx.stroke();
+
+        const iconDataUrl = canvas.toDataURL('image/png');
+        const appleIcon = document.getElementById('dynamicAppleIcon');
+        if (appleIcon) appleIcon.href = iconDataUrl;
+
+        // 2. Crea il Web App Manifest completo
+        const baseUrl = window.location.href.split('?')[0].split('#')[0];
+        const manifestObj = {
+          name: 'Scadenzario — Pagamenti & Ricevute',
+          short_name: 'Scadenzario',
+          description: 'Gestione scadenze, bollette, F24 e ricevute cifrate',
+          start_url: baseUrl,
+          scope: baseUrl.substring(0, baseUrl.lastIndexOf('/') + 1),
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#F6F6F7',
+          theme_color: '#F6F6F7',
+          icons: [
+            {
+              src: iconDataUrl,
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any maskable'
+            }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        const manifestLink = document.getElementById('dynamicManifest');
+        if (manifestLink) manifestLink.href = manifestUrl;
+
+        // 3. Registra Service Worker se disponibile nel repo (sw.js)
+        if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+          navigator.serviceWorker.register('./sw.js').catch(() => {
+            // Se sw.js non è presente nel repo, ignora silenziosamente
+          });
+        }
+      } catch (err) {
+        console.warn('PWA init warning:', err);
+      }
+    }
   </script>
 </body>
 </html>
